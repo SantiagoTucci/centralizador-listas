@@ -1,0 +1,20 @@
+name = "ferresur-api"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[vars]
+MAX_FILE_SIZE_BYTES = "10485760"
+
+# Base de datos Cloudflare D1 (SQLite en el Edge)
+# Reemplazá `database_id` con el ID devuelto por `npx wrangler d1 create ferresur-db`
+[[d1_databases]]
+binding = "DB"
+database_name = "ferresur-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../../database/migrations"
+
+# Almacenamiento de archivos originales Cloudflare R2 (Opcional en local y producción)
+# Si creás el bucket `npx wrangler r2 bucket create ferresur-files`, descomentá o usá este binding:
+[[r2_buckets]]
+binding = "FILES_BUCKET"
+bucket_name = "ferresur-files"

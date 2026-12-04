@@ -1,0 +1,499 @@
+import type { Context } from 'hono';
+import {
+  CreateListSchema,
+  CustomColumnMappingSchema,
+  ImportBatchPayloadSchema,
+  parseGoogleDriveUrl,
+  type CustomColumnMapping,
+} from '@ferresur/shared';
+import type { Env } from '../types';
+import { listAvailableParsers, parseExcelBuffer } from '../parsers/index';
+import { ListsRepository } from '../repositories/lists.repository';
+import { SuppliersRepository } from '../repositories/suppliers.repository';
+import { downloadExcelFromGoogleDrive } from '../services/googleDrive.service';
+import { archiveOriginalExcelInR2, deleteArchivedExcelFromR2 } from '../services/r2Storage.service';
+import { jsonError, jsonOk } from '../utils/httpResponse';
+
+const DEFAULT_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function getMaxFileSizeBytes(env: Env): number {
+  const parsed = Number(env.MAX_FILE_SIZE_BYTES);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_BYTES;
+}
+
+function validateExcelFilename(filename: string): boolean {
+  const lower = filename.toLowerCase().trim();
+  return lower.endsWith('.xlsx') || lower.endsWith('.xls');
+}
+
+export async function getParsersHandler(c: Context<{ Bindings: Env }>) {
+  return jsonOk(c, listAvailableParsers());
+}
+
+export async function getListsHandler(c: Context<{ Bindings: Env }>) {
+  const q = c.req.query('q');
+  const repo = new ListsRepository(c.env.DB);
+  const lists = await repo.findAll(q);
+  return jsonOk(c, lists);
+}
+
+export async function getListByIdHandler(c: Context<{ Bindings: Env }>) {
+  const id = c.req.param('id');
+  if (!id) {
+    return jsonError(c, 'Falta el identificador de la lista.', 400);
+  }
+
+  const repo = new ListsRepository(c.env.DB);
+  const list = await repo.findById(id);
+  if (!list) {
+    return jsonError(c, 'La lista de precios solicitada no existe.', 404);
+  }
+  return jsonOk(c, list);
+}
+
+export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
+  const id = c.req.param('id');
+  if (!id) {
+    return jsonError(c, 'Falta el identificador de la lista.', 400);
+  }
+
+  const search = c.req.query('q');
+  const sortByRaw = c.req.query('sortBy');
+  const sortDirRaw = c.req.query('sortDir');
+
+  const sortBy = sortByRaw === 'name' || sortByRaw === 'price' ? sortByRaw : 'row';
+  const sortDir = sortDirRaw === 'desc' ? 'desc' : 'asc';
+
+  const repo = new ListsRepository(c.env.DB);
+  const list = await repo.findById(id);
+  if (!list) {
+    return jsonError(c, 'La lista de precios solicitada no existe.', 404);
+  }
+
+  const items = await repo.findProductsByList({
+    listId: id,
+    search,
+    sortBy,
+    sortDir,
+  });
+
+  return jsonOk(c, {
+    list,
+    items,
+  });
+}
+
+/**
+ * Descarga un archivo Excel desde Google Drive de forma segura en el backend (evita CORS y nunca expone tokens),
+ * y devuelve el binario al administrador o su vista previa procesada.
+ */
+export async function fetchGoogleDrivePreviewHandler(c: Context<{ Bindings: Env }>) {
+  let body: { url?: string; parserId?: string; parserConfig?: unknown; returnBinary?: boolean };
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Solicitud JSON inválida.', 400);
+  }
+
+  if (!body.url || typeof body.url !== 'string') {
+    return jsonError(c, 'Debés proporcionar una URL de Google Drive.', 400);
+  }
+
+  const maxBytes = getMaxFileSizeBytes(c.env);
+
+  try {
+    const downloaded = await downloadExcelFromGoogleDrive(body.url, maxBytes, {
+      apiKey: c.env.GOOGLE_DRIVE_API_KEY,
+    });
+
+    // Modo binario para que el frontend pueda inspeccionar hojas/columnas interactivamente con SheetJS en memoria local
+    if (body.returnBinary) {
+      return new Response(downloaded.buffer, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'X-Drive-File-Id': downloaded.parsedUrl.fileId,
+          'X-Drive-Canonical-Url': downloaded.parsedUrl.canonicalUrl,
+        },
+      });
+    }
+
+    let validatedConfig: CustomColumnMapping | null = null;
+    if (body.parserConfig) {
+      const cfg = CustomColumnMappingSchema.safeParse(body.parserConfig);
+      if (cfg.success) validatedConfig = cfg.data;
+    }
+
+    const preview = parseExcelBuffer(
+      downloaded.buffer,
+      body.parserId || 'auto-configurable',
+      validatedConfig
+    );
+
+    return jsonOk(c, {
+      driveFileId: downloaded.parsedUrl.fileId,
+      canonicalUrl: downloaded.parsedUrl.canonicalUrl,
+      preview: {
+        ...preview,
+        sampleItems: preview.items.slice(0, 25),
+        totalDetectedItems: preview.items.length,
+      },
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error al obtener el archivo de Google Drive.';
+    return jsonError(c, msg, 422);
+  }
+}
+
+/**
+ * POST /api/lists
+ * Crea una lista (desde URL de Google Drive o con ítems ya validados tras la vista previa) y persiste sus productos.
+ */
+export async function createListHandler(c: Context<{ Bindings: Env }>) {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Cuerpo JSON inválido.', 400);
+  }
+
+  const parsed = CreateListSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(c, parsed.error.issues[0]?.message || 'Datos de lista inválidos.', 400, parsed.error.flatten());
+  }
+
+  const suppliersRepo = new SuppliersRepository(c.env.DB);
+  const supplier = await suppliersRepo.findById(parsed.data.supplierId);
+  if (!supplier) {
+    return jsonError(c, 'El proveedor seleccionado no existe.', 404);
+  }
+
+  let driveFileId: string | null = null;
+  let canonicalDriveUrl: string | null = null;
+
+  if (parsed.data.sourceType === 'gdrive') {
+    if (!parsed.data.driveUrl) {
+      return jsonError(c, 'Debés ingresar la URL de Google Drive para este origen.', 400);
+    }
+    try {
+      const driveInfo = parseGoogleDriveUrl(parsed.data.driveUrl);
+      driveFileId = driveInfo.fileId;
+      canonicalDriveUrl = driveInfo.canonicalUrl;
+    } catch (err) {
+      return jsonError(c, err instanceof Error ? err.message : 'URL de Google Drive inválida.', 400);
+    }
+  }
+
+  const listsRepo = new ListsRepository(c.env.DB);
+  const listId = await listsRepo.createMetadata({
+    supplierId: parsed.data.supplierId,
+    name: parsed.data.name,
+    sourceType: parsed.data.sourceType,
+    driveUrl: canonicalDriveUrl,
+    driveFileId,
+    parserId: parsed.data.parserId,
+    parserConfig: parsed.data.parserConfig ?? null,
+  });
+
+  // Si ya vienen los ítems verificados en la vista previa, los guardamos de forma atómica
+  if (parsed.data.items && parsed.data.items.length > 0) {
+    await listsRepo.replaceListItemsAtomically({
+      listId,
+      items: parsed.data.items,
+      parserId: parsed.data.parserId,
+      parserConfig: parsed.data.parserConfig ?? null,
+      driveUrl: canonicalDriveUrl,
+      driveFileId,
+    });
+  } else if (parsed.data.sourceType === 'gdrive' && canonicalDriveUrl) {
+    // Si no envió items precalculados, descargamos y procesamos directo desde Google Drive en el Worker
+    try {
+      const downloaded = await downloadExcelFromGoogleDrive(
+        canonicalDriveUrl,
+        getMaxFileSizeBytes(c.env),
+        { apiKey: c.env.GOOGLE_DRIVE_API_KEY }
+      );
+      const parseResult = parseExcelBuffer(
+        downloaded.buffer,
+        parsed.data.parserId,
+        parsed.data.parserConfig ?? null
+      );
+
+      if (parseResult.hasCriticalErrors) {
+        const reason = parseResult.issues[0]?.message || 'El archivo contiene errores críticos de estructura o fórmulas.';
+        await listsRepo.markImportError(listId, reason);
+        return jsonError(c, reason, 422, { issues: parseResult.issues });
+      }
+
+      const r2Key = await archiveOriginalExcelInR2(
+        c.env.FILES_BUCKET,
+        listId,
+        `${driveFileId || 'gdrive'}.xlsx`,
+        downloaded.buffer
+      );
+
+      await listsRepo.replaceListItemsAtomically({
+        listId,
+        items: parseResult.items,
+        parserId: parsed.data.parserId,
+        parserConfig: parsed.data.parserConfig ?? null,
+        driveUrl: canonicalDriveUrl,
+        driveFileId,
+        r2ObjectKey: r2Key,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error durante la importación desde Google Drive.';
+      await listsRepo.markImportError(listId, msg);
+      return jsonError(c, msg, 422);
+    }
+  }
+
+  const created = await listsRepo.findById(listId);
+  return jsonOk(c, created, 201);
+}
+
+/**
+ * POST /api/lists/upload
+ * Permite subir un archivo Excel multipart/form-data directamente al backend,
+ * validarlo, respaldarlo opcionalmente en Cloudflare R2 y guardar la lista en D1.
+ */
+export async function uploadListFileHandler(c: Context<{ Bindings: Env }>) {
+  let formData: FormData;
+  try {
+    formData = await c.req.formData();
+  } catch {
+    return jsonError(c, 'Se esperaba un formulario multipart/form-data con el archivo Excel.', 400);
+  }
+
+  const fileEntry = formData.get('file');
+  const supplierId = String(formData.get('supplierId') ?? '').trim();
+  const name = String(formData.get('name') ?? '').trim();
+  const parserId = String(formData.get('parserId') ?? 'auto-configurable').trim();
+  const parserConfigStr = formData.get('parserConfig');
+  const dryRun = String(formData.get('dryRun') ?? 'false') === 'true';
+
+  if (!(fileEntry instanceof File)) {
+    return jsonError(c, 'Debés adjuntar un archivo Excel (.xlsx o .xls).', 400);
+  }
+
+  if (!validateExcelFilename(fileEntry.name)) {
+    return jsonError(c, 'Formato de archivo no permitido. Solo se aceptan archivos .xlsx o .xls.', 400);
+  }
+
+  const maxBytes = getMaxFileSizeBytes(c.env);
+  if (fileEntry.size === 0 || fileEntry.size > maxBytes) {
+    return jsonError(
+      c,
+      `El tamaño del archivo es inválido o supera el límite de ${Math.round(maxBytes / (1024 * 1024))} MB.`,
+      413
+    );
+  }
+
+  let parserConfig: CustomColumnMapping | null = null;
+  if (typeof parserConfigStr === 'string' && parserConfigStr.trim()) {
+    try {
+      const parsedCfg = CustomColumnMappingSchema.safeParse(JSON.parse(parserConfigStr));
+      if (parsedCfg.success) parserConfig = parsedCfg.data;
+    } catch {
+      return jsonError(c, 'Configuración de columnas JSON inválida.', 400);
+    }
+  }
+
+  const buffer = await fileEntry.arrayBuffer();
+  let parseResult;
+  try {
+    parseResult = parseExcelBuffer(buffer, parserId, parserConfig);
+  } catch {
+    return jsonError(c, 'No se pudo leer el archivo Excel. Verificá que no esté dañado ni protegido con contraseña.', 422);
+  }
+
+  // Modo vista previa desde servidor
+  if (dryRun) {
+    return jsonOk(c, parseResult);
+  }
+
+  if (!supplierId || name.length < 2) {
+    return jsonError(c, 'Indicá un proveedor válido y un nombre para la lista.', 400);
+  }
+
+  if (parseResult.hasCriticalErrors) {
+    return jsonError(
+      c,
+      parseResult.issues[0]?.message || 'La importación presenta errores críticos y no puede publicarse.',
+      422,
+      { issues: parseResult.issues }
+    );
+  }
+
+  const suppliersRepo = new SuppliersRepository(c.env.DB);
+  const supplier = await suppliersRepo.findById(supplierId);
+  if (!supplier) {
+    return jsonError(c, 'El proveedor seleccionado no existe.', 404);
+  }
+
+  const listsRepo = new ListsRepository(c.env.DB);
+  const listId = await listsRepo.createMetadata({
+    supplierId,
+    name,
+    sourceType: 'upload',
+    parserId,
+    parserConfig,
+  });
+
+  const r2Key = await archiveOriginalExcelInR2(c.env.FILES_BUCKET, listId, fileEntry.name, buffer);
+
+  await listsRepo.replaceListItemsAtomically({
+    listId,
+    items: parseResult.items,
+    parserId,
+    parserConfig,
+    r2ObjectKey: r2Key,
+  });
+
+  const saved = await listsRepo.findById(listId);
+  return jsonOk(c, saved, 201);
+}
+
+/**
+ * POST /api/lists/:id/import
+ * Re-importa / actualiza una lista existente:
+ * - Si el cuerpo envía `items` ya validados desde vista previa (archivo nuevo o Google Drive), reemplaza atómicamente.
+ * - Si no envía `items` y la lista tiene `driveUrl`, vuelve a descargar el archivo actualizado desde Google Drive,
+ *   interpreta fórmulas y reemplaza los productos vigentes sin duplicar ni afectar otras listas.
+ */
+export async function reimportListHandler(c: Context<{ Bindings: Env }>) {
+  const id = c.req.param('id');
+  if (!id) {
+    return jsonError(c, 'Falta el identificador de la lista.', 400);
+  }
+
+  const listsRepo = new ListsRepository(c.env.DB);
+  const existing = await listsRepo.findById(id);
+
+  if (!existing) {
+    return jsonError(c, 'La lista que intentás actualizar no existe.', 404);
+  }
+
+  const contentType = c.req.header('content-type') || '';
+
+  // Caso A: El cliente envía un lote JSON con productos pre-validados (o cuerpo vacío para re-sincronizar desde Google Drive)
+  if (contentType.includes('application/json') || !contentType) {
+    let rawBody: Record<string, unknown> = {};
+    if (contentType.includes('application/json')) {
+      try {
+        rawBody = (await c.req.json()) as Record<string, unknown>;
+      } catch {
+        rawBody = {};
+      }
+    }
+
+    if (Array.isArray(rawBody.items)) {
+      const validated = ImportBatchPayloadSchema.safeParse(rawBody);
+      if (!validated.success) {
+        return jsonError(
+          c,
+          validated.error.issues[0]?.message || 'Lote de productos inválido.',
+          400,
+          validated.error.flatten()
+        );
+      }
+
+      let driveFileId: string | undefined;
+      let canonicalUrl: string | null | undefined = validated.data.driveUrl;
+      if (validated.data.driveUrl) {
+        const parsedDrive = parseGoogleDriveUrl(validated.data.driveUrl);
+        driveFileId = parsedDrive.fileId;
+        canonicalUrl = parsedDrive.canonicalUrl;
+      }
+
+      await listsRepo.replaceListItemsAtomically({
+        listId: id,
+        items: validated.data.items,
+        parserId: validated.data.parserId ?? existing.parserId,
+        parserConfig:
+          validated.data.parserConfig !== undefined ? validated.data.parserConfig : existing.parserConfig,
+        driveUrl: canonicalUrl !== undefined ? canonicalUrl : existing.driveUrl,
+        driveFileId,
+      });
+
+      const updated = await listsRepo.findById(id);
+      return jsonOk(c, updated);
+    }
+
+    // Re-importación directa desde Google Drive conservando la URL de origen de la lista
+    if (existing.sourceType !== 'gdrive' || !existing.driveUrl) {
+      return jsonError(
+        c,
+        'Esta lista fue cargada mediante subida manual. Subí un nuevo archivo Excel para actualizar sus precios.',
+        400
+      );
+    }
+
+    try {
+      const downloaded = await downloadExcelFromGoogleDrive(
+        existing.driveUrl,
+        getMaxFileSizeBytes(c.env),
+        { apiKey: c.env.GOOGLE_DRIVE_API_KEY }
+      );
+
+      const parseResult = parseExcelBuffer(
+        downloaded.buffer,
+        existing.parserId,
+        existing.parserConfig
+      );
+
+      if (parseResult.hasCriticalErrors) {
+        const errMsg =
+          parseResult.issues[0]?.message ||
+          'El archivo actualizado en Google Drive contiene errores críticos y no se publicó.';
+        await listsRepo.markImportError(id, errMsg);
+        return jsonError(c, errMsg, 422, { issues: parseResult.issues });
+      }
+
+      const r2Key = await archiveOriginalExcelInR2(
+        c.env.FILES_BUCKET,
+        id,
+        `${downloaded.parsedUrl.fileId}.xlsx`,
+        downloaded.buffer
+      );
+
+      await listsRepo.replaceListItemsAtomically({
+        listId: id,
+        items: parseResult.items,
+        parserId: existing.parserId,
+        parserConfig: existing.parserConfig,
+        driveUrl: existing.driveUrl,
+        driveFileId: downloaded.parsedUrl.fileId,
+        r2ObjectKey: r2Key ?? existing.r2ObjectKey,
+      });
+
+      const updated = await listsRepo.findById(id);
+      return jsonOk(c, updated);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falló la actualización desde Google Drive.';
+      await listsRepo.markImportError(id, msg);
+      return jsonError(c, msg, 422);
+    }
+  }
+
+  return jsonError(c, 'Formato de solicitud no soportado.', 400);
+}
+
+export async function deleteListHandler(c: Context<{ Bindings: Env }>) {
+  const id = c.req.param('id');
+  if (!id) {
+    return jsonError(c, 'Falta el identificador de la lista.', 400);
+  }
+
+  const listsRepo = new ListsRepository(c.env.DB);
+  const existing = await listsRepo.findById(id);
+
+  if (!existing) {
+    return jsonError(c, 'La lista no existe.', 404);
+  }
+
+  await deleteArchivedExcelFromR2(c.env.FILES_BUCKET, existing.r2ObjectKey);
+  await listsRepo.deleteList(id);
+
+  return jsonOk(c, { deletedId: id });
+}

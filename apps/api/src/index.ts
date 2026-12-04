@@ -1,0 +1,56 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import type { Env } from './types';
+import { listsRoutes } from './routes/lists.routes';
+import { productsRoutes } from './routes/products.routes';
+import { suppliersRoutes } from './routes/suppliers.routes';
+import { jsonError, jsonOk } from './utils/httpResponse';
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.use(
+  '/api/*',
+  cors({
+    origin: '*',
+    allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],
+    exposeHeaders: ['X-Drive-File-Id', 'X-Drive-Canonical-Url'],
+  })
+);
+
+app.get('/api/health', (c) =>
+  jsonOk(c, {
+    service: 'ferresur-api',
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+  })
+);
+
+// Endpoint liviano para verificar credenciales administrativas desde la UI
+app.post('/api/auth/verify', (c) => {
+  const configured = c.env.ADMIN_TOKEN?.trim();
+  if (!configured) {
+    return jsonError(c, 'ADMIN_TOKEN no está configurado en el servidor.', 500);
+  }
+  const provided =
+    c.req.header('X-Admin-Token')?.trim() ||
+    (c.req.header('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
+
+  if (!provided || provided !== configured) {
+    return jsonError(c, 'Clave administrativa incorrecta.', 401);
+  }
+  return jsonOk(c, { authenticated: true });
+});
+
+app.route('/api/suppliers', suppliersRoutes);
+app.route('/api/lists', listsRoutes);
+app.route('/api/products', productsRoutes);
+
+app.notFound((c) => jsonError(c, `Ruta no encontrada: ${c.req.path}`, 404));
+
+app.onError((err, c) => {
+  console.error('[Ferresur API Error]:', err);
+  return jsonError(c, 'Ocurrió un error interno procesando la solicitud.', 500);
+});
+
+export default app;

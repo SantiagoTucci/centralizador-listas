@@ -1,0 +1,26 @@
+{
+  "name": "@ferresur/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply ferresur-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply ferresur-db --remote"
+  },
+  "dependencies": {
+    "@ferresur/shared": "*",
+    "hono": "^4.6.8",
+    "xlsx": "^0.18.5",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241106.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4",
+    "wrangler": "^3.86.0"
+  }
+}

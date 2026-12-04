@@ -1,0 +1,29 @@
+import { Hono } from 'hono';
+import type { Env } from '../types';
+import {
+  createListHandler,
+  deleteListHandler,
+  fetchGoogleDrivePreviewHandler,
+  getListByIdHandler,
+  getListProductsHandler,
+  getListsHandler,
+  getParsersHandler,
+  reimportListHandler,
+  uploadListFileHandler,
+} from '../controllers/lists.controller';
+import { requireAdminAuth } from '../middleware/adminAuth';
+
+export const listsRoutes = new Hono<{ Bindings: Env }>();
+
+// Consulta pública
+listsRoutes.get('/parsers', getParsersHandler);
+listsRoutes.get('/', getListsHandler);
+listsRoutes.get('/:id', getListByIdHandler);
+listsRoutes.get('/:id/products', getListProductsHandler);
+
+// Operaciones administrativas protegidas
+listsRoutes.post('/gdrive/fetch', requireAdminAuth, fetchGoogleDrivePreviewHandler);
+listsRoutes.post('/upload', requireAdminAuth, uploadListFileHandler);
+listsRoutes.post('/', requireAdminAuth, createListHandler);
+listsRoutes.post('/:id/import', requireAdminAuth, reimportListHandler);
+listsRoutes.delete('/:id', requireAdminAuth, deleteListHandler);
