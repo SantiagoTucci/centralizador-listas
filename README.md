@@ -103,6 +103,7 @@ npm run typecheck
    npm run deploy:api
    ```
    Anotá la URL generada (ej. `https://ferresur-api.<tu-usuario>.workers.dev`).
+   Si desplegás desde la raíz con `npx wrangler deploy`, también se publican los assets de `apps/web/dist`; el fallback SPA está definido en `wrangler.jsonc`, así que no agregues una regla catch-all en `_redirects`.
 
 7. **Desplegar el Frontend (Cloudflare Pages):**
    Creá el archivo `apps/web/.env.production` indicando la URL de tu API:
