@@ -16,14 +16,9 @@
     {
       "binding": "DB",
       "database_name": "ferresur-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "c59aa128-fece-47bd-984b-e7a9163efd4d",
       "migrations_dir": "database/migrations"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "FILES_BUCKET",
-      "bucket_name": "ferresur-files"
-    }
-  ]
+  "r2_buckets": []
 }
