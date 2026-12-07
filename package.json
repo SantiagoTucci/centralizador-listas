@@ -17,8 +17,7 @@
     "test": "npm --workspace=packages/shared run test && npm --workspace=apps/api run test",
     "db:migrate:local": "npm --workspace=apps/api run db:migrate:local",
     "db:migrate:remote": "npm --workspace=apps/api run db:migrate:remote",
-    "deploy:api": "npm --workspace=apps/api run deploy",
-    "deploy:web": "npm --workspace=apps/web run deploy"
+    "deploy:api": "wrangler deploy"
   },
   "engines": {
     "node": ">=20.0.0"

@@ -67,50 +67,22 @@ npm run typecheck
 
 ---
 
-## 5. Despliegue en Cloudflare (Producción)
+## 5. Despliegue continuo en Cloudflare Workers
 
-1. **Autenticar Wrangler con tu cuenta de Cloudflare:**
-   ```bash
-   npx wrangler login
-   ```
+El Worker unificado `ferresur-api` publica la API y los assets generados en `apps/web/dist`. La integración GitHub de Cloudflare está conectada a `main`; configurala con estos valores:
 
-2. **Crear la base de datos D1 en Cloudflare:**
-   ```bash
-   npx wrangler d1 create ferresur-db
-   ```
-   Copiá el `database_id` que muestra la consola y reemplazalo en `apps/api/wrangler.toml`.
+- **Root directory:** `/`
+- **Build command:** `npm ci && npm run build`
+- **Deploy command:** `npx wrangler deploy`
 
-3. **(Opcional) Crear el bucket R2 para resguardar archivos Excel originales:**
-   ```bash
-   npx wrangler r2 bucket create ferresur-files
-   ```
-   *(Si no tenés R2 habilitado en tu cuenta de Cloudflare, simplemente comentá las 3 líneas de `[[r2_buckets]]` en `apps/api/wrangler.toml`; el sistema funciona íntegramente con D1).*
+Cada push a `main` compila y despliega el Worker. `apps/web/.env.production` versiona el `VITE_API_BASE_URL` público de producción para incorporarlo durante el build. No se usa un despliegue Pages separado ni una regla catch-all `_redirects`; el fallback SPA está configurado en `wrangler.jsonc`.
 
-4. **Ejecutar las migraciones SQL en la base remota:**
-   ```bash
-   npm run db:migrate:remote
-   ```
+La base D1 existente `ferresur-db` está enlazada por su `database_id` en `wrangler.jsonc` y `apps/api/wrangler.toml`. No se configura ni requiere R2.
 
-5. **Configurar el secreto `ADMIN_TOKEN` en producción:**
-   ```bash
-   cd apps/api
-   npx wrangler secret put ADMIN_TOKEN
-   cd ../..
-   ```
+Antes del primer despliegue, aplicá las migraciones remotas:
 
-6. **Desplegar el Backend (Cloudflare Workers):**
-   ```bash
-   npm run deploy:api
-   ```
-   Anotá la URL generada (ej. `https://ferresur-api.<tu-usuario>.workers.dev`).
-   Si desplegás desde la raíz con `npx wrangler deploy`, también se publican los assets de `apps/web/dist`; el fallback SPA está definido en `wrangler.jsonc`, así que no agregues una regla catch-all en `_redirects`.
+```bash
+npx wrangler d1 migrations apply ferresur-db --remote
+```
 
-7. **Desplegar el Frontend (Cloudflare Pages):**
-   Creá el archivo `apps/web/.env.production` indicando la URL de tu API:
-   ```ini
-   VITE_API_BASE_URL=https://ferresur-api.<tu-usuario>.workers.dev/api
-   ```
-   Ejecutá el build y publicación en Cloudflare Pages:
-   ```bash
-   npm run deploy:web
-   ```
+Configurá `ADMIN_TOKEN` como secret del Worker desde el dashboard o con Wrangler. El workflow manual `.github/workflows/deploy.yml` también permite ejecutar build, migraciones y despliegue desde GitHub Actions; requiere los secrets `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Es manual para no duplicar los despliegues automáticos de la integración nativa.

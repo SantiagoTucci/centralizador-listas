@@ -5,6 +5,7 @@ dist/
 .env
 .env.local
 .env.production
+!apps/web/.env.production
 *.log
 .DS_Store
 coverage/
