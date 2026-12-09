@@ -157,12 +157,12 @@ export function HomePage() {
                         <span className="truncate">{product.listName}</span>
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-xs tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-sm font-medium tabular-nums text-slate-700">
                       {product.normalPrice === null
                         ? '—'
                         : formatPrice(product.normalPrice, product.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-xs font-semibold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-sm font-bold tabular-nums text-orange-700">
                       {formatPrice(product.price, product.currency)}
                     </td>
                   </tr>

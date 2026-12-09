@@ -249,12 +249,12 @@ export function ImportPreviewPanel({
                       {item.code || '—'}
                     </td>
                     <td className="px-3.5 py-2 text-slate-900">{item.name}</td>
-                    <td className="whitespace-nowrap px-3.5 py-2 text-right tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap px-3.5 py-2 text-right text-sm font-medium tabular-nums text-slate-700">
                       {item.normalPrice === null || item.normalPrice === undefined
                         ? '—'
                         : formatPrice(item.normalPrice, item.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-3.5 py-2 text-right font-semibold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-3.5 py-2 text-right text-sm font-bold tabular-nums text-orange-700">
                       {formatPrice(item.price, item.currency)}
                     </td>
                     <td className="whitespace-nowrap px-3.5 py-2 text-slate-600">
