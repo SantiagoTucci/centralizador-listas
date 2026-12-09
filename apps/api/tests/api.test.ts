@@ -41,38 +41,47 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
   });
 
   it('devuelve productos globales con lista asociada y búsqueda paginada', async () => {
-    let preparedSql = '';
-    let boundValues: unknown[] = [];
-    const statement = {
-      bind: (...values: unknown[]) => {
-        boundValues = values;
-        return statement;
-      },
-      all: async () => ({
-        results: [
-          {
-            id: 'price-1',
-            product_id: 'product-1',
-            list_id: 'list-1',
-            code: 'CL-01',
-            name: 'Clavo',
-            price: 125.5,
-            normal_price: 110,
-            price_date: '2025-01-15',
-            currency: 'ARS',
-            unit: 'kg',
-            row_number: 4,
-            list_name: 'Lista diciembre',
-            supplier_name: 'Ferretería Central',
-          },
-        ],
-      }),
+    type MockStatement = {
+      sql: string;
+      values: unknown[];
+      bind: (...values: unknown[]) => MockStatement;
     };
+    const preparedStatements: MockStatement[] = [];
     const db = {
       prepare: (sql: string) => {
-        preparedSql = sql;
+        const statement: MockStatement = {
+          sql,
+          values: [],
+          bind(...values) {
+            statement.values = values;
+            return statement;
+          },
+        };
+        preparedStatements.push(statement);
         return statement;
       },
+      batch: async () => [
+        { results: [{ total_count: 21 }] },
+        {
+          results: [
+            {
+              id: 'price-1',
+              product_id: 'product-1',
+              list_id: 'list-1',
+              code: 'CL-01',
+              name: 'Clavo',
+              price: 125.5,
+              normal_price: 110,
+              price_date: '2025-01-15',
+              currency: 'ARS',
+              unit: 'kg',
+              row_number: 4,
+              list_name: 'Lista diciembre',
+              supplier_name: 'Ferretería Central',
+            },
+          ],
+        },
+      ],
     } as unknown as D1Database;
     const env = createMockEnv();
     env.DB = db;
@@ -84,10 +93,19 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(preparedSql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
-    expect(preparedSql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
-    expect(preparedSql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
-    expect(boundValues).toEqual([
+    expect(preparedStatements[0].sql).toContain('SELECT COUNT(*) AS total_count');
+    expect(preparedStatements[1].sql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
+    expect(preparedStatements[1].sql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
+    expect(preparedStatements[1].sql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
+    expect(preparedStatements[0].values).toEqual([
+      '%clavo%',
+      '%clavo%',
+      '%clavo%',
+      '%clavo%',
+      '2025-01-01',
+      '2025-01-31',
+    ]);
+    expect(preparedStatements[1].values).toEqual([
       '%clavo%',
       '%clavo%',
       '%clavo%',
@@ -100,20 +118,69 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
 
     const body = (await res.json()) as {
       ok: boolean;
-      data: Array<{
-        listName: string;
-        supplierName: string;
-        normalPrice: number | null;
-        priceDate: string;
-      }>;
+      data: {
+        items: Array<{
+          listName: string;
+          supplierName: string;
+          normalPrice: number | null;
+          priceDate: string;
+        }>;
+        totalCount: number;
+      };
     };
     expect(body.ok).toBe(true);
-    expect(body.data[0]).toMatchObject({
+    expect(body.data.totalCount).toBe(21);
+    expect(body.data.items[0]).toMatchObject({
       listName: 'Lista diciembre',
       supplierName: 'Ferretería Central',
       normalPrice: 110,
       priceDate: '2025-01-15',
     });
+  });
+
+  it('devuelve metadatos de listas con su última fecha sin seleccionar productos', async () => {
+    let preparedSql = '';
+    const db = {
+      prepare: (sql: string) => {
+        preparedSql = sql;
+        return {
+          all: async () => ({
+            results: [
+              {
+                id: 'list-1',
+                supplier_id: 'supplier-1',
+                supplier_name: 'Ferretería Central',
+                name: 'Lista enero',
+                source_type: 'upload',
+                drive_url: null,
+                parser_id: 'auto-configurable',
+                parser_config_json: null,
+                imported_at: '2025-01-15T00:00:00.000Z',
+                latest_price_date: '2025-01-14',
+                item_count: 24,
+                last_import_status: 'success',
+                last_import_error: null,
+                created_at: '2025-01-01T00:00:00.000Z',
+              },
+            ],
+          }),
+        };
+      },
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request('/api/lists', {}, env);
+
+    expect(res.status).toBe(200);
+    expect(preparedSql).toContain('pl.item_count');
+    expect(preparedSql).toContain('AS latest_price_date');
+    expect(preparedSql).not.toContain('FROM products');
+    const body = (await res.json()) as {
+      ok: boolean;
+      data: Array<{ itemCount: number; latestPriceDate: string }>;
+    };
+    expect(body.data[0]).toMatchObject({ itemCount: 24, latestPriceDate: '2025-01-14' });
   });
 
   it('rechaza filtros de fecha inválidos', async () => {

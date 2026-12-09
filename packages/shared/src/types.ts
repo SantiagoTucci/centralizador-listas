@@ -33,10 +33,16 @@ export interface PriceListSummary {
   parserId: string;
   parserConfig: CustomColumnMapping | null;
   importedAt: string | null;
+  latestPriceDate: string | null;
   itemCount: number;
   lastImportStatus: ImportStatus;
   lastImportError: string | null;
   createdAt: string;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  totalCount: number;
 }
 
 export interface ProductPriceRow {

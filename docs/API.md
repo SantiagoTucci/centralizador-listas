@@ -22,10 +22,10 @@ Todas las respuestas siguen un contrato JSON consistente:
   - Body JSON: `{ "name": "Proveedor A", "defaultParserId": "auto-configurable" }`
 
 ### 3. Listas de Precios
-- **`GET /api/lists?q=<búsqueda>`** — Devuelve todas las listas disponibles junto al nombre del proveedor, cantidad de productos, estado y fecha de última actualización.
+- **`GET /api/lists?q=<búsqueda>`** — Devuelve metadatos livianos de las listas (proveedor, cantidad de productos, última fecha de precio y estado); no incluye filas de productos.
 - **`GET /api/lists/parsers`** — Lista los parsers modulares disponibles en el registro central.
 - **`GET /api/lists/:id`** — Obtiene los metadatos completos de una lista.
-- **`GET /api/lists/:id/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&sortBy=name|price|date|row&sortDir=asc|desc&limit=200&offset=0`** — Devuelve una página de productos vigentes con precio normal/final y fecha efectiva, más `totalCount` para paginar.
+- **`GET /api/lists/:id/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&sortBy=name|price|date|row&sortDir=asc|desc&limit=200&offset=0`** — Devuelve una página de hasta 500 productos vigentes (por defecto 200), solo con las columnas necesarias, más `totalCount` para paginar.
 - **`POST /api/lists/gdrive/fetch`** *(Protegido)* — Obtiene y valida de forma segura un Excel compartido desde Google Drive o Google Sheets sin exponer credenciales en el navegador ni sufrir bloqueos CORS.
 - **`POST /api/lists`** *(Protegido)* — Crea los metadatos de una lista; también acepta productos ya validados. El frontend procesa el Excel localmente y utiliza los endpoints de lote para no enviar cuerpos JSON grandes.
 - **`POST /api/lists/upload`** *(Protegido)* — Subida `multipart/form-data` directa (`file`, `supplierId`, `name`, `parserId`, `parserConfig`, `dryRun`), con respaldo opcional en Cloudflare R2.
@@ -37,7 +37,7 @@ Todas las respuestas siguen un contrato JSON consistente:
 - **`DELETE /api/lists/:id`** *(Protegido)* — Elimina la lista, sus productos/precios en D1 y su respaldo en R2.
 
 ### 4. Productos
-- **`GET /api/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&limit=500&offset=0&sortDir=asc|desc`** — Consulta paginada de productos de todas las listas por fecha del precio. Busca por nombre, código, lista o proveedor; el límite máximo por consulta es 1.000. Cada resultado incluye precio normal, precio final (`price`), `priceDate`, `listName` y `supplierName`.
+- **`GET /api/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&limit=100&offset=0&sortDir=asc|desc`** — Consulta paginada de productos de todas las listas por fecha del precio. Busca por nombre, código, lista o proveedor; `limit` tiene máximo 1.000 y la respuesta incluye `{ items, totalCount }`. Cada producto incluye precio normal, precio final (`price`), `priceDate`, `listName` y `supplierName`.
 - **`GET /api/products/:id`** — Detalle individual de un producto con su precio y moneda.
 
 Los ítems incluyen `normalPrice` (puede ser `null` si una celda explícita no se pudo calcular), `price` como precio final redondeado a dos decimales y `priceDate` en formato ISO `AAAA-MM-DD`. Si no hay fecha en la fila, se asigna la fecha de importación.

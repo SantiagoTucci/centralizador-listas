@@ -6,7 +6,7 @@ import { jsonError, jsonOk } from '../utils/httpResponse';
 
 export async function getGlobalProductsHandler(c: Context<{ Bindings: Env }>) {
   const q = c.req.query('q');
-  const limitRaw = Number(c.req.query('limit') ?? 500);
+  const limitRaw = Number(c.req.query('limit') ?? 100);
   const offsetRaw = Number(c.req.query('offset') ?? 0);
   const dateFromRaw = c.req.query('dateFrom');
   const dateToRaw = c.req.query('dateTo');
@@ -22,7 +22,7 @@ export async function getGlobalProductsHandler(c: Context<{ Bindings: Env }>) {
   const repo = new ListsRepository(c.env.DB);
   const products = await repo.findGlobalProducts({
     search: q,
-    limit: Number.isSafeInteger(limitRaw) ? limitRaw : 500,
+    limit: Number.isSafeInteger(limitRaw) ? limitRaw : 100,
     offset: Number.isSafeInteger(offsetRaw) ? offsetRaw : 0,
     dateFrom: dateFrom?.success ? dateFrom.data : undefined,
     dateTo: dateTo?.success ? dateTo.data : undefined,

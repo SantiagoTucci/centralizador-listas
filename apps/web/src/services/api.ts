@@ -1,6 +1,7 @@
 import type {
   CustomColumnMapping,
   GlobalProductPriceRow,
+  PaginatedResult,
   ParsedProductItem,
   ParserDefinition,
   PriceListSummary,
@@ -12,6 +13,11 @@ import { MAX_IMPORT_BATCH_SIZE } from '@ferresur/shared';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 const ADMIN_TOKEN_STORAGE_KEY = 'ferresur_admin_session_token';
+const GET_CACHE_TTL_MS = 15_000;
+const GET_CACHE_MAX_ENTRIES = 24;
+const getResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+let getCacheGeneration = 0;
 
 export function getStoredAdminToken(): string {
   return sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '';
@@ -26,6 +32,46 @@ export function setStoredAdminToken(token: string): void {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const cacheable = method === 'GET' && !init?.signal;
+  if (method !== 'GET') {
+    getCacheGeneration += 1;
+    getResponseCache.clear();
+    inFlightGetRequests.clear();
+  }
+
+  if (cacheable) {
+    const cached = getResponseCache.get(path);
+    if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+    if (cached) getResponseCache.delete(path);
+    const pending = inFlightGetRequests.get(path);
+    if (pending) return (await pending) as T;
+  }
+
+  const generation = getCacheGeneration;
+  const request = performJsonRequest<T>(path, init);
+  if (!cacheable) return request;
+
+  inFlightGetRequests.set(path, request);
+  try {
+    const data = await request;
+    if (generation === getCacheGeneration) {
+      getResponseCache.set(path, {
+        expiresAt: Date.now() + GET_CACHE_TTL_MS,
+        value: data,
+      });
+      if (getResponseCache.size > GET_CACHE_MAX_ENTRIES) {
+        const oldestKey = getResponseCache.keys().next().value;
+        if (oldestKey) getResponseCache.delete(oldestKey);
+      }
+    }
+    return data;
+  } finally {
+    if (inFlightGetRequests.get(path) === request) inFlightGetRequests.delete(path);
+  }
+}
+
+async function performJsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const adminToken = getStoredAdminToken();
   const headers = new Headers(init?.headers || {});
   if (!headers.has('Content-Type') && !(init?.body instanceof FormData)) {
@@ -136,37 +182,27 @@ export const apiService = {
     return requestJson<PriceListSummary[]>(`/lists${qs}`);
   },
 
-  getGlobalProducts: async (
+  getGlobalProducts: (
     search?: string,
-    signal?: AbortSignal,
-    filters?: { dateFrom?: string; dateTo?: string; sortDir?: 'asc' | 'desc' }
-  ): Promise<GlobalProductPriceRow[]> => {
-    const pageSize = 500;
-    const products: GlobalProductPriceRow[] = [];
-    const query = search?.trim();
-
-    for (let offset = 0; ; offset += pageSize) {
-      const params = new URLSearchParams({
-        limit: String(pageSize),
-        offset: String(offset),
-      });
-      if (query) params.set('q', query);
-      if (filters?.dateFrom) params.set('dateFrom', filters.dateFrom);
-      if (filters?.dateTo) params.set('dateTo', filters.dateTo);
-      if (filters?.sortDir) params.set('sortDir', filters.sortDir);
-
-      const page = await requestJson<GlobalProductPriceRow[]>(`/products?${params}`, { signal });
-      products.push(...page);
-      if (page.length < pageSize) return products;
+    filters?: {
+      sortDir?: 'asc' | 'desc';
+      limit?: number;
+      offset?: number;
     }
+  ): Promise<PaginatedResult<GlobalProductPriceRow>> => {
+    const params = new URLSearchParams({
+      limit: String(filters?.limit ?? 100),
+      offset: String(filters?.offset ?? 0),
+    });
+    if (search?.trim()) params.set('q', search.trim());
+    if (filters?.sortDir) params.set('sortDir', filters.sortDir);
+    return requestJson<PaginatedResult<GlobalProductPriceRow>>(`/products?${params}`);
   },
 
   getListWithProducts: (
     listId: string,
     params?: {
       search?: string;
-      dateFrom?: string;
-      dateTo?: string;
       sortBy?: 'name' | 'price' | 'date' | 'row';
       sortDir?: 'asc' | 'desc';
       limit?: number;
@@ -175,8 +211,6 @@ export const apiService = {
   ) => {
     const sp = new URLSearchParams();
     if (params?.search?.trim()) sp.set('q', params.search.trim());
-    if (params?.dateFrom) sp.set('dateFrom', params.dateFrom);
-    if (params?.dateTo) sp.set('dateTo', params.dateTo);
     if (params?.sortBy) sp.set('sortBy', params.sortBy);
     if (params?.sortDir) sp.set('sortDir', params.sortDir);
     if (params?.limit) sp.set('limit', String(params.limit));

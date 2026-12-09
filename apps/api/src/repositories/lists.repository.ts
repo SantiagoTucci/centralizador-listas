@@ -2,6 +2,7 @@ import type {
   CustomColumnMapping,
   GlobalProductPriceRow,
   ImportStatus,
+  PaginatedResult,
   ParsedProductItem,
   PriceListSummary,
   ProductPriceRow,
@@ -19,11 +20,12 @@ interface PriceListJoinedRow {
   name: string;
   source_type: SourceType;
   drive_url: string | null;
-  drive_file_id: string | null;
-  r2_object_key: string | null;
+  drive_file_id?: string | null;
+  r2_object_key?: string | null;
   parser_id: string;
   parser_config_json: string | null;
   imported_at: string | null;
+  latest_price_date: string | null;
   item_count: number;
   last_import_status: ImportStatus;
   last_import_error: string | null;
@@ -70,6 +72,7 @@ function mapPriceList(row: PriceListJoinedRow): PriceListSummary {
     parserId: row.parser_id,
     parserConfig: parsedConfig,
     importedAt: row.imported_at,
+    latestPriceDate: row.latest_price_date,
     itemCount: Number(row.item_count ?? 0),
     lastImportStatus: row.last_import_status,
     lastImportError: row.last_import_error,
@@ -89,11 +92,18 @@ export class ListsRepository {
         pl.name,
         pl.source_type,
         pl.drive_url,
-        pl.drive_file_id,
-        pl.r2_object_key,
         pl.parser_id,
         pl.parser_config_json,
         pl.imported_at,
+        COALESCE(
+          (
+            SELECT MAX(pi.price_date)
+            FROM price_items pi
+            WHERE pi.list_id = pl.id
+              AND pi.import_id = COALESCE(pl.active_import_id, 'legacy')
+          ),
+          substr(COALESCE(pl.imported_at, pl.created_at), 1, 10)
+        ) AS latest_price_date,
         pl.item_count,
         pl.last_import_status,
         pl.last_import_error,
@@ -131,11 +141,19 @@ export class ListsRepository {
           pl.name,
           pl.source_type,
           pl.drive_url,
-          pl.drive_file_id,
           pl.r2_object_key,
           pl.parser_id,
           pl.parser_config_json,
           pl.imported_at,
+          COALESCE(
+            (
+              SELECT MAX(pi.price_date)
+              FROM price_items pi
+              WHERE pi.list_id = pl.id
+                AND pi.import_id = COALESCE(pl.active_import_id, 'legacy')
+            ),
+            substr(COALESCE(pl.imported_at, pl.created_at), 1, 10)
+          ) AS latest_price_date,
           pl.item_count,
           pl.last_import_status,
           pl.last_import_error,
@@ -150,7 +168,7 @@ export class ListsRepository {
     if (!row) return null;
     return {
       ...mapPriceList(row),
-      r2ObjectKey: row.r2_object_key,
+      r2ObjectKey: row.r2_object_key ?? null,
     };
   }
 
@@ -605,8 +623,8 @@ export class ListsRepository {
     dateFrom?: string;
     dateTo?: string;
     sortDir?: 'asc' | 'desc';
-  } = {}): Promise<GlobalProductPriceRow[]> {
-    const limit = params.limit ?? 500;
+  } = {}): Promise<PaginatedResult<GlobalProductPriceRow>> {
+    const limit = params.limit ?? 100;
     const offset = params.offset ?? 0;
     const safeLimit = Math.min(Math.max(1, limit), 1000);
     const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
@@ -628,7 +646,14 @@ export class ListsRepository {
       values.push(params.dateTo);
     }
     const sortDir = params.sortDir === 'asc' ? 'ASC' : 'DESC';
-    values.push(safeLimit, safeOffset);
+    const countSql = `
+      SELECT COUNT(*) AS total_count
+      FROM price_items pi
+      INNER JOIN products p ON p.id = pi.product_id
+      INNER JOIN price_lists pl ON pl.id = pi.list_id
+      INNER JOIN suppliers s ON s.id = pl.supplier_id
+      WHERE ${where.join(' AND ')}
+    `;
 
     const sql = `
       SELECT
@@ -653,23 +678,33 @@ export class ListsRepository {
       ORDER BY pi.price_date ${sortDir}, p.name COLLATE NOCASE ASC, pl.name COLLATE NOCASE ASC, pi.id ASC
       LIMIT ? OFFSET ?
     `;
-    const res = await this.db.prepare(sql).bind(...values).all<GlobalProductJoinedRow>();
+    const [countResult, pageResult] = await this.db.batch([
+      this.db.prepare(countSql).bind(...values),
+      this.db.prepare(sql).bind(...values, safeLimit, safeOffset),
+    ]);
+    const totalCount = Number(
+      (countResult.results?.[0] as { total_count?: number } | undefined)?.total_count ?? 0
+    );
+    const rows = (pageResult.results ?? []) as GlobalProductJoinedRow[];
 
-    return (res.results ?? []).map((r) => ({
-      id: r.id,
-      productId: r.product_id,
-      listId: r.list_id,
-      code: r.code,
-      name: r.name,
-      normalPrice: r.normal_price === null ? null : Number(r.normal_price),
-      price: Number(r.price),
-      priceDate: r.price_date,
-      currency: r.currency,
-      unit: r.unit,
-      rowNumber: r.row_number,
-      listName: r.list_name,
-      supplierName: r.supplier_name,
-    }));
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        productId: r.product_id,
+        listId: r.list_id,
+        code: r.code,
+        name: r.name,
+        normalPrice: r.normal_price === null ? null : Number(r.normal_price),
+        price: Number(r.price),
+        priceDate: r.price_date,
+        currency: r.currency,
+        unit: r.unit,
+        rowNumber: r.row_number,
+        listName: r.list_name,
+        supplierName: r.supplier_name,
+      })),
+      totalCount,
+    };
   }
 
   async findProductById(productId: string): Promise<ProductPriceRow | null> {
