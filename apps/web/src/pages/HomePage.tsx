@@ -132,7 +132,7 @@ export function HomePage() {
                   <th className="w-[12%] px-2 py-3.5">Código</th>
                   <th className="w-[36%] px-2 py-3.5">Producto / Descripción</th>
                   <th className="w-[18%] px-2 py-3.5">Lista</th>
-                  <th className="w-[17%] px-2 py-3.5 text-right">Precio normal</th>
+                  <th className="w-[17%] px-2 py-3.5 text-right">Costo</th>
                   <th className="w-[17%] px-2 py-3.5 text-right">Precio final</th>
                 </tr>
               </thead>

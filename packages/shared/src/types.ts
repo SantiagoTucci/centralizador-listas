@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const MAX_PRODUCT_PAGE_SIZE = 50;
+export const MAX_PRODUCT_PAGE_SIZE = 30;
 
 export type SourceType = 'upload' | 'gdrive';
 export type ImportStatus = 'pending' | 'success' | 'error';

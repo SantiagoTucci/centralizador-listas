@@ -150,7 +150,7 @@ export function ListDetailPage() {
                     {renderSortIcon('name')}
                   </button>
                 </th>
-                <th className="w-[20%] px-2 py-3.5 text-right">Precio normal</th>
+                <th className="w-[20%] px-2 py-3.5 text-right">Costo</th>
                 <th className="w-[20%] px-2 py-3.5 text-right">
                   <button
                     type="button"

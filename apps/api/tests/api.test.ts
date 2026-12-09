@@ -188,7 +188,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     env.DB = db;
 
     const res = await app.request(
-      '/api/products?q=clavo&limit=50&offset=10&dateFrom=2025-01-01&dateTo=2025-01-31',
+      '/api/products?q=clavo&limit=30&offset=10&dateFrom=2025-01-01&dateTo=2025-01-31',
       {},
       env
     );
@@ -213,7 +213,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       '%clavo%',
       '2025-01-01',
       '2025-01-31',
-      50,
+      30,
       10,
     ]);
 
@@ -346,7 +346,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     env.DB = db;
 
     const res = await app.request(
-      '/api/lists/list-1/products?dateFrom=2025-01-01&sortBy=date&sortDir=desc&limit=50&offset=10',
+      '/api/lists/list-1/products?dateFrom=2025-01-01&sortBy=date&sortDir=desc&limit=30&offset=10',
       {},
       env
     );
@@ -354,7 +354,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(res.status).toBe(200);
     expect(productSql).toContain('COUNT(*) OVER() AS total_count');
     expect(productSql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
-    expect(productBindings).toEqual(['list-1', '2025-01-01', 50, 10]);
+    expect(productBindings).toEqual(['list-1', '2025-01-01', 30, 10]);
     const body = (await res.json()) as {
       ok: boolean;
       data: { items: Array<{ normalPrice: number; priceDate: string }>; totalCount: number };

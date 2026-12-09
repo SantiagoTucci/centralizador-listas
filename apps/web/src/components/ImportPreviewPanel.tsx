@@ -1,6 +1,6 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, SlidersHorizontal } from 'lucide-react';
 import type { CustomColumnMapping, ParseWorkbookResult } from '../types';
-import { formatPrice, formatPriceDate } from '../utils/formatters';
+import { formatPrice } from '../utils/formatters';
 
 interface ImportPreviewPanelProps {
   result: ParseWorkbookResult;
@@ -159,11 +159,11 @@ export function ImportPreviewPanel({
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Columna Precio normal (opcional)
+                  Columna Costo (opcional)
                 </label>
                 <input
                   type="text"
-                  placeholder="Ej: D o PRECIO BASE"
+                  placeholder="Ej: D o COSTO"
                   value={customConfig.normalPriceColumn || ''}
                   onChange={(e) =>
                     onChangeCustomConfig({ ...customConfig, normalPriceColumn: e.target.value })
@@ -237,9 +237,8 @@ export function ImportPreviewPanel({
                 <tr>
                   <th className="px-3.5 py-2 font-medium">Código</th>
                   <th className="px-3.5 py-2 font-medium">Producto</th>
-                  <th className="whitespace-nowrap px-3.5 py-2 text-right font-medium">Precio normal</th>
+                  <th className="whitespace-nowrap px-3.5 py-2 text-right font-medium">Costo</th>
                   <th className="whitespace-nowrap px-3.5 py-2 text-right font-medium">Precio final</th>
-                  <th className="whitespace-nowrap px-3.5 py-2 font-medium">Fecha del precio</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -256,9 +255,6 @@ export function ImportPreviewPanel({
                     </td>
                     <td className="whitespace-nowrap px-3.5 py-2 text-right text-[15px] font-bold tabular-nums text-emerald-700">
                       {formatPrice(item.price, item.currency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2 text-slate-600">
-                      {formatPriceDate(item.priceDate)}
                     </td>
                   </tr>
                 ))}

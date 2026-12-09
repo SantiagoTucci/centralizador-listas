@@ -84,7 +84,7 @@ export const demoFerreteriaMayoristaParser: SupplierExcelParser = {
               column: 'D',
               severity: 'warning',
               code: normalPriceResult.code,
-              message: `[${sheetName} - Fila ${excelRow}] No se pudo calcular el precio normal. Se conservará el precio final. ${normalPriceResult.message}`,
+              message: `[${sheetName} - Fila ${excelRow}] No se pudo calcular el costo. Se conservará el precio final. ${normalPriceResult.message}`,
             });
           }
           allItems.push({

@@ -344,7 +344,7 @@ function resolveNormalPrice(
   if (evaluation?.status === 'error' || evaluation?.status === 'ok') {
     const message = evaluation.status === 'error'
       ? evaluation.message
-      : `El precio normal debe ser mayor a cero (${evaluation.value}).`;
+      : `El costo debe ser mayor a cero (${evaluation.value}).`;
     issues.push({
       sheet: sheetName,
       row,
