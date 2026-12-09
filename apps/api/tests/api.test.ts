@@ -39,4 +39,57 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(body.ok).toBe(true);
     expect(body.data.some((p) => p.id === 'auto-configurable')).toBe(true);
   });
+
+  it('devuelve productos globales con lista asociada y búsqueda paginada', async () => {
+    let preparedSql = '';
+    let boundValues: unknown[] = [];
+    const statement = {
+      bind: (...values: unknown[]) => {
+        boundValues = values;
+        return statement;
+      },
+      all: async () => ({
+        results: [
+          {
+            id: 'price-1',
+            product_id: 'product-1',
+            list_id: 'list-1',
+            code: 'CL-01',
+            name: 'Clavo',
+            price: 125.5,
+            currency: 'ARS',
+            unit: 'kg',
+            row_number: 4,
+            list_name: 'Lista diciembre',
+            supplier_name: 'Ferretería Central',
+          },
+        ],
+      }),
+    };
+    const db = {
+      prepare: (sql: string) => {
+        preparedSql = sql;
+        return statement;
+      },
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request('/api/products?q=clavo&limit=2&offset=10', {}, env);
+
+    expect(res.status).toBe(200);
+    expect(preparedSql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
+    expect(preparedSql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
+    expect(boundValues).toEqual(['%clavo%', '%clavo%', '%clavo%', '%clavo%', 2, 10]);
+
+    const body = (await res.json()) as {
+      ok: boolean;
+      data: Array<{ listName: string; supplierName: string }>;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.data[0]).toMatchObject({
+      listName: 'Lista diciembre',
+      supplierName: 'Ferretería Central',
+    });
+  });
 });

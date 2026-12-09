@@ -1,5 +1,6 @@
 export type {
   CustomColumnMapping,
+  GlobalProductPriceRow,
   ImportStatus,
   ParseIssue,
   ParseWorkbookResult,

@@ -5,9 +5,14 @@ import { jsonError, jsonOk } from '../utils/httpResponse';
 
 export async function getGlobalProductsHandler(c: Context<{ Bindings: Env }>) {
   const q = c.req.query('q');
-  const limitRaw = Number(c.req.query('limit') ?? 200);
+  const limitRaw = Number(c.req.query('limit') ?? 500);
+  const offsetRaw = Number(c.req.query('offset') ?? 0);
   const repo = new ListsRepository(c.env.DB);
-  const products = await repo.findGlobalProducts(q, Number.isFinite(limitRaw) ? limitRaw : 200);
+  const products = await repo.findGlobalProducts(
+    q,
+    Number.isSafeInteger(limitRaw) ? limitRaw : 500,
+    Number.isSafeInteger(offsetRaw) ? offsetRaw : 0
+  );
   return jsonOk(c, products);
 }
 

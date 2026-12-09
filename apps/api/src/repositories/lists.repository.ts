@@ -1,5 +1,6 @@
 import type {
   CustomColumnMapping,
+  GlobalProductPriceRow,
   ImportStatus,
   ParsedProductItem,
   PriceListSummary,
@@ -35,6 +36,11 @@ interface ProductJoinedRow {
   currency: string;
   unit: string | null;
   row_number: number | null;
+}
+
+interface GlobalProductJoinedRow extends ProductJoinedRow {
+  list_name: string;
+  supplier_name: string;
 }
 
 function mapPriceList(row: PriceListJoinedRow): PriceListSummary {
@@ -371,8 +377,13 @@ export class ListsRepository {
     }));
   }
 
-  async findGlobalProducts(search?: string, limit = 200): Promise<ProductPriceRow[]> {
+  async findGlobalProducts(
+    search?: string,
+    limit = 500,
+    offset = 0
+  ): Promise<GlobalProductPriceRow[]> {
     const safeLimit = Math.min(Math.max(1, limit), 1000);
+    const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
     const baseSql = `
       SELECT
         pi.id,
@@ -383,21 +394,43 @@ export class ListsRepository {
         pi.price,
         pi.currency,
         pi.unit,
-        pi.row_number
+        pi.row_number,
+        pl.name AS list_name,
+        s.name AS supplier_name
       FROM price_items pi
       INNER JOIN products p ON p.id = pi.product_id
+      INNER JOIN price_lists pl ON pl.id = pi.list_id
+      INNER JOIN suppliers s ON s.id = pl.supplier_id
     `;
 
-    const res =
-      search && search.trim()
-        ? await this.db
-            .prepare(`${baseSql} WHERE p.name LIKE ? OR COALESCE(p.code, '') LIKE ? ORDER BY p.name ASC LIMIT ?`)
-            .bind(`%${search.trim()}%`, `%${search.trim()}%`, safeLimit)
-            .all<ProductJoinedRow>()
-        : await this.db
-            .prepare(`${baseSql} ORDER BY p.name ASC LIMIT ?`)
-            .bind(safeLimit)
-            .all<ProductJoinedRow>();
+    const orderAndPage = `
+      ORDER BY p.name COLLATE NOCASE ASC, pl.name COLLATE NOCASE ASC, pi.id ASC
+      LIMIT ? OFFSET ?
+    `;
+    const trimmedSearch = search?.trim();
+    const res = trimmedSearch
+      ? await this.db
+          .prepare(
+            `${baseSql}
+             WHERE p.name LIKE ?
+                OR COALESCE(p.code, '') LIKE ?
+                OR pl.name LIKE ?
+                OR s.name LIKE ?
+             ${orderAndPage}`
+          )
+          .bind(
+            `%${trimmedSearch}%`,
+            `%${trimmedSearch}%`,
+            `%${trimmedSearch}%`,
+            `%${trimmedSearch}%`,
+            safeLimit,
+            safeOffset
+          )
+          .all<GlobalProductJoinedRow>()
+      : await this.db
+          .prepare(`${baseSql} ${orderAndPage}`)
+          .bind(safeLimit, safeOffset)
+          .all<GlobalProductJoinedRow>();
 
     return (res.results ?? []).map((r) => ({
       id: r.id,
@@ -409,6 +442,8 @@ export class ListsRepository {
       currency: r.currency,
       unit: r.unit,
       rowNumber: r.row_number,
+      listName: r.list_name,
+      supplierName: r.supplier_name,
     }));
   }
 

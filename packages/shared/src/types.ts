@@ -49,6 +49,11 @@ export interface ProductPriceRow {
   rowNumber: number | null;
 }
 
+export interface GlobalProductPriceRow extends ProductPriceRow {
+  listName: string;
+  supplierName: string;
+}
+
 export type ParseIssueSeverity = 'warning' | 'critical';
 
 export interface ParseIssue {

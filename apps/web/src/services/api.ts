@@ -1,5 +1,6 @@
 import type {
   CustomColumnMapping,
+  GlobalProductPriceRow,
   ParsedProductItem,
   ParserDefinition,
   PriceListSummary,
@@ -69,6 +70,27 @@ export const apiService = {
   getLists: (search?: string) => {
     const qs = search?.trim() ? `?q=${encodeURIComponent(search.trim())}` : '';
     return requestJson<PriceListSummary[]>(`/lists${qs}`);
+  },
+
+  getGlobalProducts: async (
+    search?: string,
+    signal?: AbortSignal
+  ): Promise<GlobalProductPriceRow[]> => {
+    const pageSize = 500;
+    const products: GlobalProductPriceRow[] = [];
+    const query = search?.trim();
+
+    for (let offset = 0; ; offset += pageSize) {
+      const params = new URLSearchParams({
+        limit: String(pageSize),
+        offset: String(offset),
+      });
+      if (query) params.set('q', query);
+
+      const page = await requestJson<GlobalProductPriceRow[]>(`/products?${params}`, { signal });
+      products.push(...page);
+      if (page.length < pageSize) return products;
+    }
   },
 
   getListWithProducts: (

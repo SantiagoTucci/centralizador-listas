@@ -33,5 +33,5 @@ Todas las respuestas siguen un contrato JSON consistente:
 - **`DELETE /api/lists/:id`** *(Protegido)* — Elimina la lista, sus productos/precios en D1 y su respaldo en R2.
 
 ### 4. Productos
-- **`GET /api/products?q=<texto>&limit=200`** — Consulta paginada de productos.
+- **`GET /api/products?q=<texto>&limit=500&offset=0`** — Consulta paginada de productos de todas las listas. Busca por nombre, código, lista o proveedor; el límite máximo por consulta es 1.000. Cada resultado incluye `listName` y `supplierName`.
 - **`GET /api/products/:id`** — Detalle individual de un producto con su precio y moneda.
