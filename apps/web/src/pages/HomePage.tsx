@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
 import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiService } from '../services/api';
 import type { GlobalProductPriceRow } from '../types';
 import { formatPrice } from '../utils/formatters';
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = MAX_PRODUCT_PAGE_SIZE;
 
 export function HomePage() {
   const [products, setProducts] = useState<GlobalProductPriceRow[]>([]);
@@ -157,12 +158,12 @@ export function HomePage() {
                         <span className="truncate">{product.listName}</span>
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-sm font-medium tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-[15px] font-semibold tabular-nums text-slate-700">
                       {product.normalPrice === null
                         ? '—'
                         : formatPrice(product.normalPrice, product.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-sm font-bold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-[15px] font-bold tabular-nums text-orange-700">
                       {formatPrice(product.price, product.currency)}
                     </td>
                   </tr>

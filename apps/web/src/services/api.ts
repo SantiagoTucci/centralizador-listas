@@ -9,7 +9,7 @@ import type {
   SourceType,
   Supplier,
 } from '../types';
-import { MAX_IMPORT_BATCH_SIZE } from '@ferresur/shared';
+import { MAX_IMPORT_BATCH_SIZE, MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 const ADMIN_TOKEN_STORAGE_KEY = 'ferresur_admin_session_token';
@@ -191,7 +191,7 @@ export const apiService = {
     }
   ): Promise<PaginatedResult<GlobalProductPriceRow>> => {
     const params = new URLSearchParams({
-      limit: String(filters?.limit ?? 100),
+      limit: String(filters?.limit ?? MAX_PRODUCT_PAGE_SIZE),
       offset: String(filters?.offset ?? 0),
     });
     if (search?.trim()) params.set('q', search.trim());

@@ -5,14 +5,15 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 /**
- * Formatea precios respetando decimales y moneda de manera clara y legible.
+ * Redondea los precios al entero más cercano y los muestra con la moneda correspondiente.
  */
 export function formatPrice(value: number, currency = 'ARS'): string {
   const code = (currency || 'ARS').toUpperCase();
+  const roundedValue = Math.round(value);
   const formattedNumber = new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(roundedValue);
 
   const symbol = CURRENCY_SYMBOLS[code] ?? `${code} `;
   return `${symbol} ${formattedNumber}`;

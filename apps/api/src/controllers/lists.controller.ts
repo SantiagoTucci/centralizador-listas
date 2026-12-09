@@ -6,6 +6,7 @@ import {
   FailListImportSchema,
   ImportItemsBatchSchema,
   ImportBatchPayloadSchema,
+  MAX_PRODUCT_PAGE_SIZE,
   PriceDateSchema,
   parseGoogleDriveUrl,
   StartListImportSchema,
@@ -98,7 +99,7 @@ export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
   const search = c.req.query('q');
   const sortByRaw = c.req.query('sortBy');
   const sortDirRaw = c.req.query('sortDir');
-  const limitRaw = Number(c.req.query('limit') ?? 200);
+  const limitRaw = Number(c.req.query('limit') ?? MAX_PRODUCT_PAGE_SIZE);
   const offsetRaw = Number(c.req.query('offset') ?? 0);
   const dateFromRaw = c.req.query('dateFrom');
   const dateToRaw = c.req.query('dateTo');
@@ -130,7 +131,7 @@ export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
     dateTo: dateTo?.success ? dateTo.data : undefined,
     sortBy,
     sortDir,
-    limit: Number.isSafeInteger(limitRaw) ? limitRaw : 200,
+    limit: Number.isSafeInteger(limitRaw) ? limitRaw : MAX_PRODUCT_PAGE_SIZE,
     offset: Number.isSafeInteger(offsetRaw) ? offsetRaw : 0,
   });
 

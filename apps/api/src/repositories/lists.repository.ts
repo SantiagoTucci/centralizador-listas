@@ -8,7 +8,7 @@ import type {
   ProductPriceRow,
   SourceType,
 } from '@ferresur/shared';
-import { MAX_IMPORT_BATCH_SIZE } from '@ferresur/shared';
+import { MAX_IMPORT_BATCH_SIZE, MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
 
 const PRODUCT_INSERT_CHUNK_SIZE = 18;
 const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
@@ -557,7 +557,10 @@ export class ListsRepository {
     offset?: number;
   }): Promise<{ items: ProductPriceRow[]; totalCount: number }> {
     const dir = params.sortDir === 'desc' ? 'DESC' : 'ASC';
-    const limit = Math.min(Math.max(1, params.limit ?? 200), 500);
+    const limit = Math.min(
+      Math.max(1, params.limit ?? MAX_PRODUCT_PAGE_SIZE),
+      MAX_PRODUCT_PAGE_SIZE
+    );
     const rawOffset = params.offset ?? 0;
     const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
     let orderClause = `pi.row_number ASC, p.name ASC`;
@@ -640,9 +643,9 @@ export class ListsRepository {
     dateTo?: string;
     sortDir?: 'asc' | 'desc';
   } = {}): Promise<PaginatedResult<GlobalProductPriceRow>> {
-    const limit = params.limit ?? 100;
+    const limit = params.limit ?? MAX_PRODUCT_PAGE_SIZE;
     const offset = params.offset ?? 0;
-    const safeLimit = Math.min(Math.max(1, limit), 1000);
+    const safeLimit = Math.min(Math.max(1, limit), MAX_PRODUCT_PAGE_SIZE);
     const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
     const where = ["pi.import_id = COALESCE(pl.active_import_id, 'legacy')"];
     const values: (string | number)[] = [];

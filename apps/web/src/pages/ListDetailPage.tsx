@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { apiService } from '../services/api';
@@ -7,7 +8,7 @@ import { formatDateTime, formatPrice } from '../utils/formatters';
 
 type SortField = 'row' | 'name' | 'price';
 type SortDirection = 'asc' | 'desc';
-const PAGE_SIZE = 200;
+const PAGE_SIZE = MAX_PRODUCT_PAGE_SIZE;
 
 export function ListDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -199,12 +200,12 @@ export function ListDetailPage() {
                     <td className="px-2 py-3 font-medium text-slate-900">
                       <span className="block truncate" title={item.name}>{item.name}</span>
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3 text-right text-sm font-medium tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap px-2 py-3 text-right text-[15px] font-semibold tabular-nums text-slate-700">
                       {item.normalPrice === null
                         ? '—'
                         : formatPrice(item.normalPrice, item.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3 text-right text-sm font-bold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-2 py-3 text-right text-[15px] font-bold tabular-nums text-orange-700">
                       {formatPrice(item.price, item.currency)}
                     </td>
                   </tr>
