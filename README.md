@@ -67,22 +67,18 @@ npm run typecheck
 
 ---
 
-## 5. Despliegue continuo en Cloudflare Workers
+## 5. Despliegue continuo en Cloudflare
 
-El Worker unificado `ferresur-api` publica la API y los assets generados en `apps/web/dist`. La integración GitHub de Cloudflare está conectada a `main`; configurala con estos valores:
+El workflow `.github/workflows/deploy.yml` se ejecuta en cada push a `main` y también permite ejecución manual. Instala dependencias, corre tests, construye el monorepo, aplica migraciones D1 pendientes, despliega la API como Worker desde `apps/api/wrangler.toml` y publica `apps/web/dist` en Cloudflare Pages. El frontend no se despliega como Worker.
 
-- **Root directory:** `/`
-- **Build command:** `npm ci && npm run build`
-- **Deploy command:** `npx wrangler deploy`
+Antes del primer despliegue:
 
-Cada push a `main` compila y despliega el Worker. `apps/web/.env.production` versiona el `VITE_API_BASE_URL` público de producción para incorporarlo durante el build. No se usa un despliegue Pages separado ni una regla catch-all `_redirects`; el fallback SPA está configurado en `wrangler.jsonc`.
+1. Creá un proyecto de Cloudflare Pages (Direct Upload) y configurá su rama de producción como `main`. El nombre debe coincidir con `CLOUDFLARE_PAGES_PROJECT_NAME` o ser `ferresur-web` (valor predeterminado del workflow).
+2. En GitHub, agregá `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` en **Settings → Secrets and variables → Actions → Secrets**. El token requiere permisos de edición de Workers Scripts, D1 y Pages para la cuenta.
+3. En **Variables**, configurá `VITE_API_BASE_URL` con `https://ferresur-api.privateweb.workers.dev/api`. Opcionalmente definí `CLOUDFLARE_PAGES_PROJECT_NAME` si el proyecto tiene otro nombre.
+4. Conservá `ADMIN_TOKEN` como secret del Worker en Cloudflare; no lo agregues al workflow ni a GitHub.
+5. Desactivá cualquier integración Git nativa del Worker que todavía despliegue desde este repositorio para evitar un deploy antiguo/duplicado. El workflow de Actions es el responsable del despliegue.
 
-La base D1 existente `ferresur-db` está enlazada por su `database_id` en `wrangler.jsonc` y `apps/api/wrangler.toml`. No se configura ni requiere R2.
+La D1 `ferresur-db` conserva su `database_id` en `apps/api/wrangler.toml`. No se configura ni requiere R2. `apps/web/.env.production` contiene además el endpoint público de API usado como valor de build por defecto.
 
-Antes del primer despliegue, aplicá las migraciones remotas:
-
-```bash
-npx wrangler d1 migrations apply ferresur-db --remote
-```
-
-Configurá `ADMIN_TOKEN` como secret del Worker desde el dashboard o con Wrangler. El workflow manual `.github/workflows/deploy.yml` también permite ejecutar build, migraciones y despliegue desde GitHub Actions; requiere los secrets `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Es manual para no duplicar los despliegues automáticos de la integración nativa.
+Para validar localmente: `npm ci`, `npm run typecheck`, `npm test` y `npm run build`.
