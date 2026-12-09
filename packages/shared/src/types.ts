@@ -16,6 +16,8 @@ export interface CustomColumnMapping {
   codeColumn?: string; // Header name or column letter (e.g. "A", "CODIGO")
   nameColumn: string;  // Header name or column letter (e.g. "B", "DESCRIPCION")
   priceColumn: string; // Header name or column letter (e.g. "C", "PRECIO FINAL")
+  normalPriceColumn?: string;
+  dateColumn?: string;
   currencyColumn?: string;
   unitColumn?: string;
   defaultCurrency?: string;
@@ -43,7 +45,9 @@ export interface ProductPriceRow {
   listId: string;
   code: string | null;
   name: string;
+  normalPrice: number | null;
   price: number;
+  priceDate: string;
   currency: string;
   unit: string | null;
   rowNumber: number | null;
@@ -66,6 +70,7 @@ export interface ParseIssue {
     | 'FORMULA_ERROR_VALUE'
     | 'FORMULA_AS_TEXT'
     | 'INVALID_PRICE'
+    | 'INVALID_PRICE_DATE'
     | 'UNRECOGNIZED_STRUCTURE'
     | 'EMPTY_WORKBOOK';
   message: string;
@@ -74,7 +79,9 @@ export interface ParseIssue {
 export interface ParsedProductItem {
   code: string | null;
   name: string;
+  normalPrice?: number | null;
   price: number;
+  priceDate?: string;
   currency: string;
   unit: string | null;
   rowNumber: number;
@@ -100,12 +107,16 @@ export interface ParserDefinition {
 }
 
 // Esquemas de validación Zod compartidos entre Frontend y Backend
+export const MAX_IMPORT_BATCH_SIZE = 100;
+
 export const CustomColumnMappingSchema = z.object({
   sheetName: z.string().trim().optional(),
   headerRow: z.number().int().min(1).max(200).optional(),
   codeColumn: z.string().trim().optional(),
   nameColumn: z.string().trim().min(1, 'Debés indicar la columna de nombre/descripción'),
   priceColumn: z.string().trim().min(1, 'Debés indicar la columna de precio'),
+  normalPriceColumn: z.string().trim().optional(),
+  dateColumn: z.string().trim().optional(),
   currencyColumn: z.string().trim().optional(),
   unitColumn: z.string().trim().optional(),
   defaultCurrency: z.string().trim().min(1).max(10).default('ARS').optional(),
@@ -114,11 +125,15 @@ export const CustomColumnMappingSchema = z.object({
 export const ParsedProductItemSchema = z.object({
   code: z.string().trim().max(120).nullable(),
   name: z.string().trim().min(1).max(500),
+  normalPrice: z.number().finite().positive().nullable().optional(),
   price: z.number().finite().positive('El precio debe ser mayor a cero'),
+  priceDate: z.string().date().optional(),
   currency: z.string().trim().min(1).max(10).default('ARS'),
   unit: z.string().trim().max(50).nullable(),
   rowNumber: z.number().int().min(1),
 });
+
+export const PriceDateSchema = z.string().date();
 
 export const CreateSupplierSchema = z.object({
   name: z.string().trim().min(2, 'El nombre del proveedor debe tener al menos 2 caracteres').max(120),
@@ -132,12 +147,40 @@ export const CreateListSchema = z.object({
   driveUrl: z.string().trim().url('URL inválida').optional().nullable(),
   parserId: z.string().trim().min(1).default('auto-configurable'),
   parserConfig: CustomColumnMappingSchema.optional().nullable(),
-  items: z.array(ParsedProductItemSchema).min(1, 'La lista debe contener al menos un producto válido').optional(),
+  items: z
+    .array(ParsedProductItemSchema)
+    .min(1, 'La lista debe contener al menos un producto válido')
+    .max(MAX_IMPORT_BATCH_SIZE, 'Los productos deben enviarse en lotes de hasta 100 ítems')
+    .optional(),
 });
 
 export const ImportBatchPayloadSchema = z.object({
   parserId: z.string().trim().min(1).optional(),
   parserConfig: CustomColumnMappingSchema.optional().nullable(),
   driveUrl: z.string().trim().url().optional().nullable(),
-  items: z.array(ParsedProductItemSchema).min(1, 'No hay productos válidos para importar'),
+  items: z
+    .array(ParsedProductItemSchema)
+    .min(1, 'No hay productos válidos para importar')
+    .max(MAX_IMPORT_BATCH_SIZE, 'Los productos deben enviarse en lotes de hasta 100 ítems'),
+});
+
+export const StartListImportSchema = z.object({
+  parserId: z.string().trim().min(1).optional(),
+  parserConfig: CustomColumnMappingSchema.optional().nullable(),
+  driveUrl: z.string().trim().url().optional().nullable(),
+});
+
+export const ImportItemsBatchSchema = z.object({
+  importId: z.string().uuid(),
+  items: z.array(ParsedProductItemSchema).min(1).max(MAX_IMPORT_BATCH_SIZE),
+});
+
+export const CompleteListImportSchema = StartListImportSchema.extend({
+  importId: z.string().uuid(),
+  itemCount: z.number().int().positive(),
+});
+
+export const FailListImportSchema = z.object({
+  importId: z.string().uuid(),
+  message: z.string().trim().min(1).max(1000),
 });

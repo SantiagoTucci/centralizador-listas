@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { CustomColumnMapping, ParseWorkbookResult, ParserDefinition } from '../types';
 import type { SupplierExcelParser } from './types';
+import { createWorkbookFormulaEvaluator } from '../excelFormulaReader';
 import { autoConfigurableParser } from './autoConfigurable.parser';
 import { demoFerreteriaMayoristaParser } from './demoFerreteriaMayorista.parser';
 
@@ -42,12 +43,14 @@ export function parseExcelBuffer(
     type: 'array',
     cellFormula: true,
     cellNF: true,
+    cellDates: true,
     cellStyles: false,
     raw: false,
   });
 
   const parser = getParserById(parserId);
-  return parser.parse(workbook, customConfig);
+  const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904);
+  return parser.parse(workbook, customConfig, createWorkbookFormulaEvaluator(workbook), date1904);
 }
 
 export * from './types';

@@ -9,15 +9,24 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
  */
 export function formatPrice(value: number, currency = 'ARS'): string {
   const code = (currency || 'ARS').toUpperCase();
-  const hasDecimals = Math.abs(value % 1) > 0.0001;
-
   const formattedNumber = new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: hasDecimals ? 2 : 2,
-    maximumFractionDigits: 4,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 
   const symbol = CURRENCY_SYMBOLS[code] ?? `${code} `;
   return `${symbol} ${formattedNumber}`;
+}
+
+export function formatPriceDate(isoDate: string | null | undefined): string {
+  if (!isoDate) return '—';
+  const datePart = isoDate.slice(0, 10);
+  const date = new Date(`${datePart}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('es-AR', {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(date);
 }
 
 export function formatDateTime(iso: string | null): string {

@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS price_lists (
     parser_id TEXT NOT NULL DEFAULT 'auto-configurable',
     parser_config_json TEXT,
     imported_at TEXT,
+    active_import_id TEXT,
+    pending_import_id TEXT,
     item_count INTEGER NOT NULL DEFAULT 0,
     last_import_status TEXT NOT NULL DEFAULT 'pending' CHECK (last_import_status IN ('pending', 'success', 'error')),
     last_import_error TEXT,
@@ -43,6 +45,9 @@ CREATE TABLE IF NOT EXISTS price_items (
     list_id TEXT NOT NULL,
     product_id TEXT NOT NULL,
     price REAL NOT NULL,
+    normal_price REAL,
+    price_date TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d', 'now')),
+    import_id TEXT NOT NULL DEFAULT 'legacy',
     currency TEXT NOT NULL DEFAULT 'ARS',
     unit TEXT,
     row_number INTEGER,
@@ -57,3 +62,6 @@ CREATE INDEX IF NOT EXISTS idx_products_search ON products(list_id, name, code);
 CREATE INDEX IF NOT EXISTS idx_price_items_list_id ON price_items(list_id);
 CREATE INDEX IF NOT EXISTS idx_price_items_product_id ON price_items(product_id);
 CREATE INDEX IF NOT EXISTS idx_price_items_price ON price_items(list_id, price);
+CREATE INDEX IF NOT EXISTS idx_price_items_list_date ON price_items(list_id, price_date);
+CREATE INDEX IF NOT EXISTS idx_price_items_date_list ON price_items(price_date, list_id);
+CREATE INDEX IF NOT EXISTS idx_price_items_import ON price_items(list_id, import_id);

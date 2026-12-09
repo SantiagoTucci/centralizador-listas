@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import type { CustomColumnMapping, ParseIssue, ParseWorkbookResult, ParsedProductItem } from '../types';
 import type { SupplierExcelParser } from './types';
 import { evaluatePriceCell, extractTextCell } from '../excelFormulaReader';
+import type { WorkbookFormulaEvaluator } from '../excelFormulaReader';
 
 /**
  * [PARSER DEMOSTRATIVO - EJEMPLO DE IMPORTADOR DEDICADO POR PROVEEDOR]
@@ -24,7 +25,11 @@ export const demoFerreteriaMayoristaParser: SupplierExcelParser = {
     'Parser demostrativo para archivos con membrete superior (encabezado en fila 5), múltiples hojas de rubros y precio final calculado con fórmula en Columna E.',
   isDemo: true,
 
-  parse(workbook: XLSX.WorkBook, _customConfig?: CustomColumnMapping | null): ParseWorkbookResult {
+  parse(
+    workbook: XLSX.WorkBook,
+    _customConfig?: CustomColumnMapping | null,
+    formulaEvaluator?: WorkbookFormulaEvaluator
+  ): ParseWorkbookResult {
     const detectedSheets = workbook.SheetNames ?? [];
     const dataSheets = detectedSheets.filter(
       (name) => !['portada', 'condiciones', 'info'].includes(name.trim().toLowerCase())
@@ -47,18 +52,19 @@ export const demoFerreteriaMayoristaParser: SupplierExcelParser = {
         const code = extractTextCell(sheet[XLSX.utils.encode_cell({ r, c: 0 })]) || null;
         const name = extractTextCell(sheet[XLSX.utils.encode_cell({ r, c: 1 })]);
         const unit = extractTextCell(sheet[XLSX.utils.encode_cell({ r, c: 2 })]) || null;
+        const normalPriceCell = sheet[XLSX.utils.encode_cell({ r, c: 3 })];
         const finalPriceCell = sheet[XLSX.utils.encode_cell({ r, c: 4 })];
 
         if (!name && !finalPriceCell) continue;
         if (name && !finalPriceCell) continue; // Subtítulo de rubro
 
-        const priceResult = evaluatePriceCell(finalPriceCell);
+        const priceResult = evaluatePriceCell(finalPriceCell, formulaEvaluator, sheetName);
         if (priceResult.status === 'error') {
           allIssues.push({
             sheet: sheetName,
             row: excelRow,
             column: 'E',
-            severity: 'critical',
+            severity: 'warning',
             code: priceResult.code,
             message: `[${sheetName} - Fila ${excelRow}] ${priceResult.message}`,
           });
@@ -66,10 +72,27 @@ export const demoFerreteriaMayoristaParser: SupplierExcelParser = {
         }
 
         if (priceResult.status === 'ok' && name && priceResult.value > 0) {
+          const normalPriceResult = evaluatePriceCell(normalPriceCell, formulaEvaluator, sheetName);
+          const normalPrice =
+            normalPriceResult.status === 'ok' && normalPriceResult.value > 0
+              ? normalPriceResult.value
+              : null;
+          if (normalPriceResult.status === 'error') {
+            allIssues.push({
+              sheet: sheetName,
+              row: excelRow,
+              column: 'D',
+              severity: 'warning',
+              code: normalPriceResult.code,
+              message: `[${sheetName} - Fila ${excelRow}] No se pudo calcular el precio normal. Se conservará el precio final. ${normalPriceResult.message}`,
+            });
+          }
           allItems.push({
             code,
             name: targetSheets.length > 1 ? `[${sheetName}] ${name}` : name,
+            normalPrice,
             price: priceResult.value,
+            priceDate: new Date().toISOString().slice(0, 10),
             currency: priceResult.currencyHint || 'ARS',
             unit,
             rowNumber: excelRow,

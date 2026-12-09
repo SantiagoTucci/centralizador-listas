@@ -7,6 +7,7 @@ import {
   extractHeadersAtRow,
   extractProductsFromSheet,
 } from './sheetHelpers';
+import type { WorkbookFormulaEvaluator } from '../excelFormulaReader';
 
 /**
  * Parser inteligente + configurable:
@@ -22,7 +23,12 @@ export const autoConfigurableParser: SupplierExcelParser = {
   description:
     'Detecta automáticamente encabezados habituales (Código, Descripción, Precio) en cualquier fila u hoja, o permite mapear columnas manualmente.',
 
-  parse(workbook: XLSX.WorkBook, customConfig?: CustomColumnMapping | null): ParseWorkbookResult {
+  parse(
+    workbook: XLSX.WorkBook,
+    customConfig?: CustomColumnMapping | null,
+    formulaEvaluator?: WorkbookFormulaEvaluator,
+    date1904 = false
+  ): ParseWorkbookResult {
     const detectedSheets = workbook.SheetNames ?? [];
     if (detectedSheets.length === 0) {
       return {
@@ -47,7 +53,14 @@ export const autoConfigurableParser: SupplierExcelParser = {
     }
 
     if (customConfig && customConfig.nameColumn && customConfig.priceColumn) {
-      return applyCustomMapping(workbook, this.id, this.name, customConfig);
+      return applyCustomMapping(
+        workbook,
+        this.id,
+        this.name,
+        customConfig,
+        formulaEvaluator,
+        date1904
+      );
     }
 
     // Buscar la primera hoja (o la hoja indicada en customConfig.sheetName) con estructura tabular reconocible
@@ -69,16 +82,20 @@ export const autoConfigurableParser: SupplierExcelParser = {
           codeCol: detection.codeCol,
           nameCol: detection.nameCol,
           priceCol: detection.priceCol,
+          normalPriceCol: detection.normalPriceCol,
+          dateCol: detection.dateCol,
           currencyCol: detection.currencyCol,
           unitCol: detection.unitCol,
           defaultCurrency: customConfig?.defaultCurrency || 'ARS',
+          formulaEvaluator,
+          date1904,
         });
 
         const displayHeaders = Array.from(
           extractHeadersAtRow(sheet, detection.headerRowIndex).values()
         );
 
-        if (items.length > 0 || issues.some((i) => i.severity === 'critical')) {
+        if (items.length > 0 || issues.length > 0) {
           return {
             parserId: this.id,
             parserName: this.name,

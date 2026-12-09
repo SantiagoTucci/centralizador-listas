@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import {
+  autoConfigurableParser,
+  createWorkbookFormulaEvaluator,
   evaluatePriceCell,
+  ImportItemsBatchSchema,
   parseExcelBuffer,
   parseGoogleDriveUrl,
   parseLocalizedNumber,
@@ -20,7 +23,7 @@ describe('Lectura de fórmulas y formatos numéricos en Excel', () => {
     expect(res).toEqual({ status: 'ok', value: 2420.5, currencyHint: 'ARS' });
   });
 
-  it('detecta y reporta error crítico cuando una fórmula referencial NO tiene valor calculado almacenado', () => {
+  it('detecta fórmula referencial no evaluable sin reemplazarla por cero', () => {
     const cell: XLSX.CellObject = { t: 'n', f: 'D6*HojaCotizacion!B1' };
     const res = evaluatePriceCell(cell);
     expect(res.status).toBe('error');
@@ -65,8 +68,83 @@ describe('Importación completa de Workbook con múltiples filas y fórmulas', (
     expect(parsed.items[0]).toMatchObject({
       code: 'FER-001',
       name: 'Taladro Percutor 750W',
+      normalPrice: 1210,
       price: 1210,
     });
+    expect(parsed.items[0].priceDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('resuelve referencias entre celdas y hojas, redondea a centavos y lee la fecha del precio', () => {
+    const wb = XLSX.utils.book_new();
+    const rates = XLSX.utils.aoa_to_sheet([[1.234567]]);
+    const products = XLSX.utils.aoa_to_sheet([
+      ['Código', 'Descripción', 'Precio normal', 'Precio final', 'Fecha precio'],
+      ['FER-002', 'Amoladora', 1000, null, null],
+    ]);
+    products.D2 = { t: 'n', f: "C2*'Tasas IVA'!$A$1", v: 9999 };
+    products.E2 = { t: 'n', v: 45672, z: 'yyyy-mm-dd' };
+    XLSX.utils.book_append_sheet(wb, products, 'Lista');
+    XLSX.utils.book_append_sheet(wb, rates, 'Tasas IVA');
+
+    const evaluator = createWorkbookFormulaEvaluator(wb);
+    expect(evaluator("C2*'Tasas IVA'!$A$1", 'Lista')).toBe(1234.57);
+
+    const parsed = parseExcelBuffer(
+      XLSX.write(wb, { type: 'array', bookType: 'xlsx' }),
+      'auto-configurable'
+    );
+    expect(parsed.hasCriticalErrors).toBe(false);
+    expect(parsed.items[0]).toMatchObject({
+      code: 'FER-002',
+      normalPrice: 1000,
+      price: 1234.57,
+      priceDate: '2025-01-15',
+    });
+  });
+
+  it('informa advertencia y omite filas cuya fórmula final contiene un error de Excel', () => {
+    const wb = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['Descripción', 'Precio final'],
+      ['Producto con error', 0],
+    ]);
+    sheet.B2 = { t: 'e', f: '100/0', w: '#DIV/0!' };
+    XLSX.utils.book_append_sheet(wb, sheet, 'Lista');
+    const parsed = autoConfigurableParser.parse(wb, null, createWorkbookFormulaEvaluator(wb));
+
+    expect(parsed.items).toHaveLength(0);
+    expect(parsed.issues).toContainEqual(
+      expect.objectContaining({ severity: 'warning', code: 'FORMULA_ERROR_VALUE' })
+    );
+  });
+});
+
+describe('Validación de lotes de productos', () => {
+  const product = {
+    code: 'SKU-1',
+    name: 'Producto',
+    normalPrice: 100,
+    price: 110,
+    priceDate: '2025-01-15',
+    currency: 'ARS',
+    unit: null,
+    rowNumber: 2,
+  };
+
+  it('acepta precio normal y fecha ISO, pero limita cada solicitud a 100 productos', () => {
+    const batch = (length: number) => ({
+      importId: '4a0f7b76-3998-4b9d-9c2a-a626caa7d8f6',
+      items: Array.from({ length }, () => product),
+    });
+
+    expect(ImportItemsBatchSchema.safeParse(batch(100)).success).toBe(true);
+    expect(ImportItemsBatchSchema.safeParse(batch(101)).success).toBe(false);
+    expect(
+      ImportItemsBatchSchema.safeParse({
+        ...batch(1),
+        items: [{ ...product, priceDate: '15/01/2025' }],
+      }).success
+    ).toBe(false);
   });
 });
 

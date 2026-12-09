@@ -7,6 +7,10 @@ import type {
   ProductPriceRow,
   SourceType,
 } from '@ferresur/shared';
+import { MAX_IMPORT_BATCH_SIZE } from '@ferresur/shared';
+
+const PRODUCT_INSERT_CHUNK_SIZE = 18;
+const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
 
 interface PriceListJoinedRow {
   id: string;
@@ -33,9 +37,12 @@ interface ProductJoinedRow {
   code: string | null;
   name: string;
   price: number;
+  normal_price: number | null;
+  price_date: string;
   currency: string;
   unit: string | null;
   row_number: number | null;
+  total_count?: number;
 }
 
 interface GlobalProductJoinedRow extends ProductJoinedRow {
@@ -195,43 +202,86 @@ export class ListsRepository {
       .run();
   }
 
-  /**
-   * Reemplaza atómicamente los productos y precios vigentes de una lista sin afectar otras listas.
-   * Respeta el límite de 100 parámetros por consulta SQL de Cloudflare D1 dividiendo los INSERT
-   * en bloques seguros dentro de una única llamada transaccional `db.batch(...)`.
-   */
-  async replaceListItemsAtomically(params: {
-    listId: string;
-    items: ParsedProductItem[];
-    parserId?: string;
-    parserConfig?: CustomColumnMapping | null;
-    driveUrl?: string | null;
-    driveFileId?: string | null;
-    r2ObjectKey?: string | null;
-  }): Promise<void> {
+  async beginListImport(listId: string): Promise<string> {
+    const list = await this.db
+      .prepare('SELECT pending_import_id FROM price_lists WHERE id = ?')
+      .bind(listId)
+      .first<{ pending_import_id: string | null }>();
+    if (!list) throw new Error('La lista de precios no existe.');
+
+    const importId = crypto.randomUUID();
     const statements: D1PreparedStatement[] = [];
+    if (list.pending_import_id) {
+      statements.push(
+        this.db
+          .prepare('DELETE FROM price_items WHERE list_id = ? AND import_id = ?')
+          .bind(listId, list.pending_import_id),
+        this.db
+          .prepare(
+            `DELETE FROM products
+             WHERE list_id = ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM price_items WHERE price_items.product_id = products.id
+               )`
+          )
+          .bind(listId)
+      );
+    }
+
+    statements.push(
+      this.db
+        .prepare(
+          `UPDATE price_lists
+           SET pending_import_id = ?,
+               last_import_status = 'pending',
+               last_import_error = NULL
+           WHERE id = ?`
+        )
+        .bind(importId, listId)
+    );
+    const results = await this.db.batch(statements);
+    if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+      throw new Error('No se pudo iniciar la importación de la lista.');
+    }
+    return importId;
+  }
+
+  async appendListImportItems(
+    listId: string,
+    importId: string,
+    items: ParsedProductItem[]
+  ): Promise<void> {
+    if (items.length === 0 || items.length > MAX_IMPORT_BATCH_SIZE) {
+      throw new Error(
+        `Cada lote de importación debe contener entre 1 y ${MAX_IMPORT_BATCH_SIZE} productos.`
+      );
+    }
+
+    const list = await this.db
+      .prepare('SELECT pending_import_id FROM price_lists WHERE id = ?')
+      .bind(listId)
+      .first<{ pending_import_id: string | null }>();
+    if (!list || list.pending_import_id !== importId) {
+      throw new Error('El lote de importación ya no está activo para esta lista.');
+    }
+
     const nowIso = new Date().toISOString();
-
-    // 1. Limpiar precios y productos previos pertenecientes únicamente a esta lista
-    statements.push(this.db.prepare('DELETE FROM price_items WHERE list_id = ?').bind(params.listId));
-    statements.push(this.db.prepare('DELETE FROM products WHERE list_id = ?').bind(params.listId));
-
-    // 2. Insertar productos y precios en bloques que no superen los 100 parámetros SQL de Cloudflare D1
-    // `products` usa 5 columnas -> 18 filas por sentencia = 90 parámetros (< 100)
-    // `price_items` usa 7 columnas -> 12 filas por sentencia = 84 parámetros (< 100)
-    const preparedRows = params.items.map((item) => ({
+    const fallbackDate = nowIso.slice(0, 10);
+    const preparedRows = items.map((item) => ({
       productId: crypto.randomUUID(),
       priceItemId: crypto.randomUUID(),
       ...item,
+      normalPrice: item.normalPrice === undefined ? item.price : item.normalPrice,
+      priceDate: item.priceDate ?? fallbackDate,
     }));
+    const statements: D1PreparedStatement[] = [];
 
-    const PRODUCT_CHUNK = 18;
-    for (let i = 0; i < preparedRows.length; i += PRODUCT_CHUNK) {
-      const slice = preparedRows.slice(i, i + PRODUCT_CHUNK);
+    for (let i = 0; i < preparedRows.length; i += PRODUCT_INSERT_CHUNK_SIZE) {
+      const slice = preparedRows.slice(i, i + PRODUCT_INSERT_CHUNK_SIZE);
       const placeholders = slice.map(() => '(?, ?, ?, ?, ?)').join(', ');
       const values: (string | null)[] = [];
-      for (const r of slice) {
-        values.push(r.productId, params.listId, r.code, r.name, nowIso);
+      for (const row of slice) {
+        values.push(row.productId, listId, row.code, row.name, nowIso);
       }
       statements.push(
         this.db
@@ -240,33 +290,64 @@ export class ListsRepository {
       );
     }
 
-    const PRICE_CHUNK = 12;
-    for (let i = 0; i < preparedRows.length; i += PRICE_CHUNK) {
-      const slice = preparedRows.slice(i, i + PRICE_CHUNK);
-      const placeholders = slice.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+    for (let i = 0; i < preparedRows.length; i += PRICE_ITEM_INSERT_CHUNK_SIZE) {
+      const slice = preparedRows.slice(i, i + PRICE_ITEM_INSERT_CHUNK_SIZE);
+      const placeholders = slice.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
       const values: (string | number | null)[] = [];
-      for (const r of slice) {
+      for (const row of slice) {
         values.push(
-          r.priceItemId,
-          params.listId,
-          r.productId,
-          r.price,
-          r.currency || 'ARS',
-          r.unit,
-          r.rowNumber
+          row.priceItemId,
+          listId,
+          row.productId,
+          row.price,
+          row.normalPrice,
+          row.priceDate,
+          importId,
+          row.currency || 'ARS',
+          row.unit,
+          row.rowNumber
         );
       }
       statements.push(
         this.db
           .prepare(
-            `INSERT INTO price_items (id, list_id, product_id, price, currency, unit, row_number) VALUES ${placeholders}`
+            `INSERT INTO price_items (
+              id, list_id, product_id, price, normal_price, price_date,
+              import_id, currency, unit, row_number
+            ) VALUES ${placeholders}`
           )
           .bind(...values)
       );
     }
 
-    // 3. Actualizar metadatos de importación de la lista
+    await this.db.batch(statements);
+  }
+
+  async completeListImport(params: {
+    listId: string;
+    importId: string;
+    itemCount: number;
+    parserId?: string;
+    parserConfig?: CustomColumnMapping | null;
+    driveUrl?: string | null;
+    driveFileId?: string | null;
+    r2ObjectKey?: string | null;
+  }): Promise<void> {
+    const active = await this.db
+      .prepare(
+        `SELECT COUNT(*) AS item_count
+         FROM price_items
+         WHERE list_id = ? AND import_id = ?`
+      )
+      .bind(params.listId, params.importId)
+      .first<{ item_count: number }>();
+    if (Number(active?.item_count ?? 0) !== params.itemCount) {
+      throw new Error('La cantidad de productos recibidos no coincide con la importación.');
+    }
+
     const existing = await this.findById(params.listId);
+    if (!existing) throw new Error('La lista de precios no existe.');
+    const nowIso = new Date().toISOString();
     const nextParserId = params.parserId ?? existing?.parserId ?? 'auto-configurable';
     const nextConfigJson =
       params.parserConfig !== undefined
@@ -279,7 +360,7 @@ export class ListsRepository {
     const nextDriveUrl = params.driveUrl !== undefined ? params.driveUrl : existing?.driveUrl ?? null;
     const nextR2Key = params.r2ObjectKey !== undefined ? params.r2ObjectKey : existing?.r2ObjectKey ?? null;
 
-    statements.push(
+    const results = await this.db.batch([
       this.db
         .prepare(
           `UPDATE price_lists
@@ -288,11 +369,13 @@ export class ListsRepository {
                drive_url = ?,
                drive_file_id = COALESCE(?, drive_file_id),
                r2_object_key = ?,
+               active_import_id = ?,
+               pending_import_id = NULL,
                imported_at = ?,
                item_count = ?,
                last_import_status = 'success',
                last_import_error = NULL
-           WHERE id = ?`
+           WHERE id = ? AND pending_import_id = ?`
         )
         .bind(
           nextParserId,
@@ -300,13 +383,122 @@ export class ListsRepository {
           nextDriveUrl,
           params.driveFileId ?? null,
           nextR2Key,
+          params.importId,
           nowIso,
-          preparedRows.length,
-          params.listId
+          params.itemCount,
+          params.listId,
+          params.importId
+        ),
+      this.db
+        .prepare(
+          `DELETE FROM price_items
+           WHERE list_id = ?
+             AND import_id <> ?
+             AND EXISTS (
+               SELECT 1 FROM price_lists
+               WHERE id = ? AND active_import_id = ? AND pending_import_id IS NULL
+             )`
         )
-    );
+        .bind(params.listId, params.importId, params.listId, params.importId),
+      this.db
+        .prepare(
+          `DELETE FROM products
+           WHERE list_id = ?
+             AND NOT EXISTS (
+               SELECT 1 FROM price_items WHERE price_items.product_id = products.id
+             )
+             AND EXISTS (
+               SELECT 1 FROM price_lists
+               WHERE id = ? AND active_import_id = ? AND pending_import_id IS NULL
+             )`
+        )
+        .bind(params.listId, params.listId, params.importId),
+    ]);
 
-    await this.db.batch(statements);
+    if ((results[0]?.meta?.changes ?? 0) === 0) {
+      throw new Error('La importación dejó de estar activa antes de finalizar.');
+    }
+  }
+
+  async failListImport(listId: string, importId: string, errorMessage: string): Promise<void> {
+    const list = await this.db
+      .prepare('SELECT pending_import_id FROM price_lists WHERE id = ?')
+      .bind(listId)
+      .first<{ pending_import_id: string | null }>();
+    if (!list || list.pending_import_id !== importId) return;
+
+    const results = await this.db.batch([
+      this.db
+        .prepare(
+          `DELETE FROM price_items
+           WHERE list_id = ? AND import_id = ?
+             AND EXISTS (
+               SELECT 1 FROM price_lists WHERE id = ? AND pending_import_id = ?
+             )`
+        )
+        .bind(listId, importId, listId, importId),
+      this.db
+        .prepare(
+          `DELETE FROM products
+           WHERE list_id = ?
+             AND NOT EXISTS (
+               SELECT 1 FROM price_items WHERE price_items.product_id = products.id
+             )`
+        )
+        .bind(listId),
+      this.db
+        .prepare(
+          `UPDATE price_lists
+           SET pending_import_id = NULL,
+               last_import_status = 'error',
+               last_import_error = ?
+           WHERE id = ? AND pending_import_id = ?`
+        )
+        .bind(errorMessage.slice(0, 1000), listId, importId),
+    ]);
+    if ((results[2]?.meta?.changes ?? 0) === 0) {
+      throw new Error('No se pudo cerrar el lote de importación fallido.');
+    }
+  }
+
+  async replaceListItemsAtomically(params: {
+    listId: string;
+    items: ParsedProductItem[];
+    parserId?: string;
+    parserConfig?: CustomColumnMapping | null;
+    driveUrl?: string | null;
+    driveFileId?: string | null;
+    r2ObjectKey?: string | null;
+  }): Promise<void> {
+    const importId = await this.beginListImport(params.listId);
+    try {
+      for (let i = 0; i < params.items.length; i += MAX_IMPORT_BATCH_SIZE) {
+        await this.appendListImportItems(
+          params.listId,
+          importId,
+          params.items.slice(i, i + MAX_IMPORT_BATCH_SIZE)
+        );
+      }
+      await this.completeListImport({
+        ...params,
+        importId,
+        itemCount: params.items.length,
+      });
+    } catch (error) {
+      try {
+        await this.failListImport(
+          params.listId,
+          importId,
+          error instanceof Error ? error.message : 'Falló la importación de productos.'
+        );
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          'Falló la importación y no se pudo cerrar el lote temporal.'
+        );
+      }
+      throw error;
+    }
   }
 
   async deleteList(id: string): Promise<boolean> {
@@ -323,18 +515,46 @@ export class ListsRepository {
   async findProductsByList(params: {
     listId: string;
     search?: string;
-    sortBy?: 'name' | 'price' | 'row';
+    dateFrom?: string;
+    dateTo?: string;
+    sortBy?: 'name' | 'price' | 'date' | 'row';
     sortDir?: 'asc' | 'desc';
-  }): Promise<ProductPriceRow[]> {
+    limit?: number;
+    offset?: number;
+  }): Promise<{ items: ProductPriceRow[]; totalCount: number }> {
     const dir = params.sortDir === 'desc' ? 'DESC' : 'ASC';
+    const limit = Math.min(Math.max(1, params.limit ?? 200), 500);
+    const rawOffset = params.offset ?? 0;
+    const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
     let orderClause = `pi.row_number ASC, p.name ASC`;
     if (params.sortBy === 'name') {
       orderClause = `p.name COLLATE NOCASE ${dir}`;
     } else if (params.sortBy === 'price') {
       orderClause = `pi.price ${dir}, p.name COLLATE NOCASE ASC`;
+    } else if (params.sortBy === 'date') {
+      orderClause = `pi.price_date ${dir}, p.name COLLATE NOCASE ASC`;
     }
 
-    const baseSql = `
+    const where = [
+      'pi.list_id = ?',
+      "pi.import_id = COALESCE(pl.active_import_id, 'legacy')",
+    ];
+    const values: (string | number)[] = [params.listId];
+    if (params.search?.trim()) {
+      where.push("(p.name LIKE ? OR COALESCE(p.code, '') LIKE ?)");
+      const q = `%${params.search.trim()}%`;
+      values.push(q, q);
+    }
+    if (params.dateFrom) {
+      where.push('pi.price_date >= ?');
+      values.push(params.dateFrom);
+    }
+    if (params.dateTo) {
+      where.push('pi.price_date <= ?');
+      values.push(params.dateTo);
+    }
+
+    const sql = `
       SELECT
         pi.id,
         p.id AS product_id,
@@ -342,49 +562,75 @@ export class ListsRepository {
         p.code,
         p.name,
         pi.price,
+        pi.normal_price,
+        pi.price_date,
         pi.currency,
         pi.unit,
-        pi.row_number
+        pi.row_number,
+        COUNT(*) OVER() AS total_count
       FROM price_items pi
       INNER JOIN products p ON p.id = pi.product_id
-      WHERE pi.list_id = ?
+      INNER JOIN price_lists pl ON pl.id = pi.list_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY ${orderClause}
+      LIMIT ? OFFSET ?
     `;
 
-    let res: D1Result<ProductJoinedRow>;
-    if (params.search && params.search.trim()) {
-      const q = `%${params.search.trim()}%`;
-      res = await this.db
-        .prepare(`${baseSql} AND (p.name LIKE ? OR COALESCE(p.code, '') LIKE ?) ORDER BY ${orderClause}`)
-        .bind(params.listId, q, q)
-        .all<ProductJoinedRow>();
-    } else {
-      res = await this.db
-        .prepare(`${baseSql} ORDER BY ${orderClause}`)
-        .bind(params.listId)
-        .all<ProductJoinedRow>();
-    }
+    values.push(limit, offset);
+    const res = await this.db.prepare(sql).bind(...values).all<ProductJoinedRow>();
+    const rows = res.results ?? [];
 
-    return (res.results ?? []).map((r) => ({
-      id: r.id,
-      productId: r.product_id,
-      listId: r.list_id,
-      code: r.code,
-      name: r.name,
-      price: Number(r.price),
-      currency: r.currency,
-      unit: r.unit,
-      rowNumber: r.row_number,
-    }));
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        productId: r.product_id,
+        listId: r.list_id,
+        code: r.code,
+        name: r.name,
+        normalPrice: r.normal_price === null ? null : Number(r.normal_price),
+        price: Number(r.price),
+        priceDate: r.price_date,
+        currency: r.currency,
+        unit: r.unit,
+        rowNumber: r.row_number,
+      })),
+      totalCount: Number(rows[0]?.total_count ?? 0),
+    };
   }
 
-  async findGlobalProducts(
-    search?: string,
-    limit = 500,
-    offset = 0
-  ): Promise<GlobalProductPriceRow[]> {
+  async findGlobalProducts(params: {
+    search?: string;
+    limit?: number;
+    offset?: number;
+    dateFrom?: string;
+    dateTo?: string;
+    sortDir?: 'asc' | 'desc';
+  } = {}): Promise<GlobalProductPriceRow[]> {
+    const limit = params.limit ?? 500;
+    const offset = params.offset ?? 0;
     const safeLimit = Math.min(Math.max(1, limit), 1000);
     const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
-    const baseSql = `
+    const where = ["pi.import_id = COALESCE(pl.active_import_id, 'legacy')"];
+    const values: (string | number)[] = [];
+    if (params.search?.trim()) {
+      where.push(`(
+        p.name LIKE ? OR COALESCE(p.code, '') LIKE ? OR pl.name LIKE ? OR s.name LIKE ?
+      )`);
+      const q = `%${params.search.trim()}%`;
+      values.push(q, q, q, q);
+    }
+    if (params.dateFrom) {
+      where.push('pi.price_date >= ?');
+      values.push(params.dateFrom);
+    }
+    if (params.dateTo) {
+      where.push('pi.price_date <= ?');
+      values.push(params.dateTo);
+    }
+    const sortDir = params.sortDir === 'asc' ? 'ASC' : 'DESC';
+    values.push(safeLimit, safeOffset);
+
+    const sql = `
       SELECT
         pi.id,
         p.id AS product_id,
@@ -392,6 +638,8 @@ export class ListsRepository {
         p.code,
         p.name,
         pi.price,
+        pi.normal_price,
+        pi.price_date,
         pi.currency,
         pi.unit,
         pi.row_number,
@@ -401,36 +649,11 @@ export class ListsRepository {
       INNER JOIN products p ON p.id = pi.product_id
       INNER JOIN price_lists pl ON pl.id = pi.list_id
       INNER JOIN suppliers s ON s.id = pl.supplier_id
-    `;
-
-    const orderAndPage = `
-      ORDER BY p.name COLLATE NOCASE ASC, pl.name COLLATE NOCASE ASC, pi.id ASC
+      WHERE ${where.join(' AND ')}
+      ORDER BY pi.price_date ${sortDir}, p.name COLLATE NOCASE ASC, pl.name COLLATE NOCASE ASC, pi.id ASC
       LIMIT ? OFFSET ?
     `;
-    const trimmedSearch = search?.trim();
-    const res = trimmedSearch
-      ? await this.db
-          .prepare(
-            `${baseSql}
-             WHERE p.name LIKE ?
-                OR COALESCE(p.code, '') LIKE ?
-                OR pl.name LIKE ?
-                OR s.name LIKE ?
-             ${orderAndPage}`
-          )
-          .bind(
-            `%${trimmedSearch}%`,
-            `%${trimmedSearch}%`,
-            `%${trimmedSearch}%`,
-            `%${trimmedSearch}%`,
-            safeLimit,
-            safeOffset
-          )
-          .all<GlobalProductJoinedRow>()
-      : await this.db
-          .prepare(`${baseSql} ${orderAndPage}`)
-          .bind(safeLimit, safeOffset)
-          .all<GlobalProductJoinedRow>();
+    const res = await this.db.prepare(sql).bind(...values).all<GlobalProductJoinedRow>();
 
     return (res.results ?? []).map((r) => ({
       id: r.id,
@@ -438,7 +661,9 @@ export class ListsRepository {
       listId: r.list_id,
       code: r.code,
       name: r.name,
+      normalPrice: r.normal_price === null ? null : Number(r.normal_price),
       price: Number(r.price),
+      priceDate: r.price_date,
       currency: r.currency,
       unit: r.unit,
       rowNumber: r.row_number,
@@ -457,12 +682,16 @@ export class ListsRepository {
           p.code,
           p.name,
           pi.price,
+          pi.normal_price,
+          pi.price_date,
           pi.currency,
           pi.unit,
           pi.row_number
          FROM products p
          INNER JOIN price_items pi ON pi.product_id = p.id
-         WHERE p.id = ?`
+          INNER JOIN price_lists pl ON pl.id = pi.list_id
+          WHERE p.id = ?
+            AND pi.import_id = COALESCE(pl.active_import_id, 'legacy')`
       )
       .bind(productId)
       .first<ProductJoinedRow>();
@@ -474,7 +703,9 @@ export class ListsRepository {
       listId: r.list_id,
       code: r.code,
       name: r.name,
+      normalPrice: r.normal_price === null ? null : Number(r.normal_price),
       price: Number(r.price),
+      priceDate: r.price_date,
       currency: r.currency,
       unit: r.unit,
       rowNumber: r.row_number,

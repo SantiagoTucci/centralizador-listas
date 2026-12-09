@@ -8,6 +8,7 @@ import type {
   SourceType,
   Supplier,
 } from '../types';
+import { MAX_IMPORT_BATCH_SIZE } from '@ferresur/shared';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 const ADMIN_TOKEN_STORAGE_KEY = 'ferresur_admin_session_token';
@@ -54,6 +55,69 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return payload.data;
 }
 
+async function uploadProductBatches(
+  listId: string,
+  items: ParsedProductItem[],
+  metadata: {
+    parserId?: string;
+    parserConfig?: CustomColumnMapping | null;
+    driveUrl?: string | null;
+  }
+): Promise<PriceListSummary> {
+  const { importId } = await requestJson<{ importId: string }>(
+    `/lists/${encodeURIComponent(listId)}/import/start`,
+    {
+      method: 'POST',
+      body: JSON.stringify(metadata),
+    }
+  );
+
+  try {
+    for (let offset = 0; offset < items.length; offset += MAX_IMPORT_BATCH_SIZE) {
+      const batch = items.slice(offset, offset + MAX_IMPORT_BATCH_SIZE);
+      await requestJson<{ accepted: number }>(
+        `/lists/${encodeURIComponent(listId)}/import/batch`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ importId, items: batch }),
+        }
+      );
+    }
+
+    return await requestJson<PriceListSummary>(
+      `/lists/${encodeURIComponent(listId)}/import/complete`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...metadata,
+          importId,
+          itemCount: items.length,
+        }),
+      }
+    );
+  } catch (error) {
+    try {
+      await requestJson<{ failed: boolean }>(
+        `/lists/${encodeURIComponent(listId)}/import/fail`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            importId,
+            message: error instanceof Error ? error.message : 'Falló la carga de productos.',
+          }),
+        }
+      );
+    } catch (cleanupError) {
+      const primaryMessage =
+        error instanceof Error ? error.message : 'Falló la carga de productos.';
+      const cleanupMessage =
+        cleanupError instanceof Error ? cleanupError.message : 'No se pudo cerrar el lote.';
+      throw new Error(`${primaryMessage} Además, no se pudo cerrar la importación: ${cleanupMessage}`);
+    }
+    throw error;
+  }
+}
+
 export const apiService = {
   verifyAdminToken: (token: string) =>
     fetch(`${API_BASE}/auth/verify`, {
@@ -74,7 +138,8 @@ export const apiService = {
 
   getGlobalProducts: async (
     search?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    filters?: { dateFrom?: string; dateTo?: string; sortDir?: 'asc' | 'desc' }
   ): Promise<GlobalProductPriceRow[]> => {
     const pageSize = 500;
     const products: GlobalProductPriceRow[] = [];
@@ -86,6 +151,9 @@ export const apiService = {
         offset: String(offset),
       });
       if (query) params.set('q', query);
+      if (filters?.dateFrom) params.set('dateFrom', filters.dateFrom);
+      if (filters?.dateTo) params.set('dateTo', filters.dateTo);
+      if (filters?.sortDir) params.set('sortDir', filters.sortDir);
 
       const page = await requestJson<GlobalProductPriceRow[]>(`/products?${params}`, { signal });
       products.push(...page);
@@ -95,14 +163,26 @@ export const apiService = {
 
   getListWithProducts: (
     listId: string,
-    params?: { search?: string; sortBy?: 'name' | 'price' | 'row'; sortDir?: 'asc' | 'desc' }
+    params?: {
+      search?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      sortBy?: 'name' | 'price' | 'date' | 'row';
+      sortDir?: 'asc' | 'desc';
+      limit?: number;
+      offset?: number;
+    }
   ) => {
     const sp = new URLSearchParams();
     if (params?.search?.trim()) sp.set('q', params.search.trim());
+    if (params?.dateFrom) sp.set('dateFrom', params.dateFrom);
+    if (params?.dateTo) sp.set('dateTo', params.dateTo);
     if (params?.sortBy) sp.set('sortBy', params.sortBy);
     if (params?.sortDir) sp.set('sortDir', params.sortDir);
+    if (params?.limit) sp.set('limit', String(params.limit));
+    if (params?.offset !== undefined) sp.set('offset', String(params.offset));
     const qs = sp.toString() ? `?${sp.toString()}` : '';
-    return requestJson<{ list: PriceListSummary; items: ProductPriceRow[] }>(
+    return requestJson<{ list: PriceListSummary; items: ProductPriceRow[]; totalCount: number }>(
       `/lists/${encodeURIComponent(listId)}/products${qs}`
     );
   },
@@ -149,11 +229,13 @@ export const apiService = {
     parserId: string;
     parserConfig?: CustomColumnMapping | null;
     items: ParsedProductItem[];
-  }) =>
-    requestJson<PriceListSummary>('/lists', {
+  }) => {
+    const { items, ...metadata } = payload;
+    return requestJson<PriceListSummary>('/lists', {
       method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+      body: JSON.stringify(metadata),
+    }).then((list) => uploadProductBatches(list.id, items, metadata));
+  },
 
   reimportListFromDriveOrItems: (
     listId: string,
@@ -163,11 +245,16 @@ export const apiService = {
       parserConfig?: CustomColumnMapping | null;
       driveUrl?: string | null;
     }
-  ) =>
-    requestJson<PriceListSummary>(`/lists/${encodeURIComponent(listId)}/import`, {
+  ) => {
+    if (payload?.items) {
+      const { items, ...metadata } = payload;
+      return uploadProductBatches(listId, items, metadata);
+    }
+    return requestJson<PriceListSummary>(`/lists/${encodeURIComponent(listId)}/import`, {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
-    }),
+    });
+  },
 
   deleteList: (listId: string) =>
     requestJson<{ deletedId: string }>(`/lists/${encodeURIComponent(listId)}`, {

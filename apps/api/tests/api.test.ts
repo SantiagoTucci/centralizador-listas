@@ -57,6 +57,8 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
             code: 'CL-01',
             name: 'Clavo',
             price: 125.5,
+            normal_price: 110,
+            price_date: '2025-01-15',
             currency: 'ARS',
             unit: 'kg',
             row_number: 4,
@@ -75,21 +77,121 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     const env = createMockEnv();
     env.DB = db;
 
-    const res = await app.request('/api/products?q=clavo&limit=2&offset=10', {}, env);
+    const res = await app.request(
+      '/api/products?q=clavo&limit=2&offset=10&dateFrom=2025-01-01&dateTo=2025-01-31',
+      {},
+      env
+    );
 
     expect(res.status).toBe(200);
     expect(preparedSql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
     expect(preparedSql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
-    expect(boundValues).toEqual(['%clavo%', '%clavo%', '%clavo%', '%clavo%', 2, 10]);
+    expect(preparedSql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
+    expect(boundValues).toEqual([
+      '%clavo%',
+      '%clavo%',
+      '%clavo%',
+      '%clavo%',
+      '2025-01-01',
+      '2025-01-31',
+      2,
+      10,
+    ]);
 
     const body = (await res.json()) as {
       ok: boolean;
-      data: Array<{ listName: string; supplierName: string }>;
+      data: Array<{
+        listName: string;
+        supplierName: string;
+        normalPrice: number | null;
+        priceDate: string;
+      }>;
     };
     expect(body.ok).toBe(true);
     expect(body.data[0]).toMatchObject({
       listName: 'Lista diciembre',
       supplierName: 'Ferretería Central',
+      normalPrice: 110,
+      priceDate: '2025-01-15',
     });
+  });
+
+  it('rechaza filtros de fecha inválidos', async () => {
+    const res = await app.request('/api/products?dateFrom=15-01-2025', {}, createMockEnv());
+    expect(res.status).toBe(400);
+  });
+
+  it('filtra y pagina los productos vigentes de una lista por fecha', async () => {
+    let productSql = '';
+    let productBindings: unknown[] = [];
+    const listRow = {
+      id: 'list-1',
+      supplier_id: 'supplier-1',
+      supplier_name: 'Ferretería Central',
+      name: 'Lista enero',
+      source_type: 'upload',
+      drive_url: null,
+      drive_file_id: null,
+      r2_object_key: null,
+      parser_id: 'auto-configurable',
+      parser_config_json: null,
+      imported_at: '2025-01-15T00:00:00.000Z',
+      item_count: 21,
+      last_import_status: 'success',
+      last_import_error: null,
+      created_at: '2025-01-15T00:00:00.000Z',
+    };
+    const db = {
+      prepare: (sql: string) => {
+        const statement = {
+          bind: (...values: unknown[]) => {
+            if (sql.includes('COUNT(*) OVER()')) {
+              productSql = sql;
+              productBindings = values;
+            }
+            return statement;
+          },
+          first: async () => listRow,
+          all: async () => ({
+            results: [
+              {
+                id: 'price-2',
+                product_id: 'product-2',
+                list_id: 'list-1',
+                code: 'CL-02',
+                name: 'Clavo 2"',
+                price: 250,
+                normal_price: 200,
+                price_date: '2025-01-10',
+                currency: 'ARS',
+                unit: 'kg',
+                row_number: 5,
+                total_count: 21,
+              },
+            ],
+          }),
+        };
+        return statement;
+      },
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request(
+      '/api/lists/list-1/products?dateFrom=2025-01-01&sortBy=date&sortDir=desc&limit=5&offset=10',
+      {},
+      env
+    );
+
+    expect(res.status).toBe(200);
+    expect(productSql).toContain('COUNT(*) OVER() AS total_count');
+    expect(productSql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
+    expect(productBindings).toEqual(['list-1', '2025-01-01', 5, 10]);
+    const body = (await res.json()) as {
+      ok: boolean;
+      data: { items: Array<{ normalPrice: number; priceDate: string }>; totalCount: number };
+    };
+    expect(body.data.totalCount).toBe(21);
+    expect(body.data.items[0]).toMatchObject({ normalPrice: 200, priceDate: '2025-01-10' });
   });
 });

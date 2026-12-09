@@ -2,8 +2,13 @@ import type { Context } from 'hono';
 import {
   CreateListSchema,
   CustomColumnMappingSchema,
+  CompleteListImportSchema,
+  FailListImportSchema,
+  ImportItemsBatchSchema,
   ImportBatchPayloadSchema,
+  PriceDateSchema,
   parseGoogleDriveUrl,
+  StartListImportSchema,
   type CustomColumnMapping,
 } from '@ferresur/shared';
 import type { Env } from '../types';
@@ -60,8 +65,23 @@ export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
   const search = c.req.query('q');
   const sortByRaw = c.req.query('sortBy');
   const sortDirRaw = c.req.query('sortDir');
+  const limitRaw = Number(c.req.query('limit') ?? 200);
+  const offsetRaw = Number(c.req.query('offset') ?? 0);
+  const dateFromRaw = c.req.query('dateFrom');
+  const dateToRaw = c.req.query('dateTo');
+  const dateFrom = dateFromRaw === undefined ? null : PriceDateSchema.safeParse(dateFromRaw);
+  const dateTo = dateToRaw === undefined ? null : PriceDateSchema.safeParse(dateToRaw);
+  if ((dateFrom && !dateFrom.success) || (dateTo && !dateTo.success)) {
+    return jsonError(c, 'Las fechas deben tener el formato AAAA-MM-DD.', 400);
+  }
+  if (dateFrom?.success && dateTo?.success && dateFrom.data > dateTo.data) {
+    return jsonError(c, 'La fecha inicial no puede ser posterior a la fecha final.', 400);
+  }
 
-  const sortBy = sortByRaw === 'name' || sortByRaw === 'price' ? sortByRaw : 'row';
+  const sortBy =
+    sortByRaw === 'name' || sortByRaw === 'price' || sortByRaw === 'date'
+      ? sortByRaw
+      : 'row';
   const sortDir = sortDirRaw === 'desc' ? 'desc' : 'asc';
 
   const repo = new ListsRepository(c.env.DB);
@@ -73,13 +93,18 @@ export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
   const items = await repo.findProductsByList({
     listId: id,
     search,
+    dateFrom: dateFrom?.success ? dateFrom.data : undefined,
+    dateTo: dateTo?.success ? dateTo.data : undefined,
     sortBy,
     sortDir,
+    limit: Number.isSafeInteger(limitRaw) ? limitRaw : 200,
+    offset: Number.isSafeInteger(offsetRaw) ? offsetRaw : 0,
   });
 
   return jsonOk(c, {
     list,
-    items,
+    items: items.items,
+    totalCount: items.totalCount,
   });
 }
 
@@ -205,51 +230,154 @@ export async function createListHandler(c: Context<{ Bindings: Env }>) {
       driveUrl: canonicalDriveUrl,
       driveFileId,
     });
-  } else if (parsed.data.sourceType === 'gdrive' && canonicalDriveUrl) {
-    // Si no envió items precalculados, descargamos y procesamos directo desde Google Drive en el Worker
-    try {
-      const downloaded = await downloadExcelFromGoogleDrive(
-        canonicalDriveUrl,
-        getMaxFileSizeBytes(c.env),
-        { apiKey: c.env.GOOGLE_DRIVE_API_KEY }
-      );
-      const parseResult = parseExcelBuffer(
-        downloaded.buffer,
-        parsed.data.parserId,
-        parsed.data.parserConfig ?? null
-      );
-
-      if (parseResult.hasCriticalErrors) {
-        const reason = parseResult.issues[0]?.message || 'El archivo contiene errores críticos de estructura o fórmulas.';
-        await listsRepo.markImportError(listId, reason);
-        return jsonError(c, reason, 422, { issues: parseResult.issues });
-      }
-
-      const r2Key = await archiveOriginalExcelInR2(
-        c.env.FILES_BUCKET,
-        listId,
-        `${driveFileId || 'gdrive'}.xlsx`,
-        downloaded.buffer
-      );
-
-      await listsRepo.replaceListItemsAtomically({
-        listId,
-        items: parseResult.items,
-        parserId: parsed.data.parserId,
-        parserConfig: parsed.data.parserConfig ?? null,
-        driveUrl: canonicalDriveUrl,
-        driveFileId,
-        r2ObjectKey: r2Key,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error durante la importación desde Google Drive.';
-      await listsRepo.markImportError(listId, msg);
-      return jsonError(c, msg, 422);
-    }
   }
 
   const created = await listsRepo.findById(listId);
   return jsonOk(c, created, 201);
+}
+
+export async function startListImportHandler(c: Context<{ Bindings: Env }>) {
+  const listId = c.req.param('id');
+  if (!listId) return jsonError(c, 'Falta el identificador de la lista.', 400);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Cuerpo JSON inválido.', 400);
+  }
+  const parsed = StartListImportSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(c, parsed.error.issues[0]?.message || 'Datos de importación inválidos.', 400);
+  }
+
+  const repo = new ListsRepository(c.env.DB);
+  if (!(await repo.findById(listId))) {
+    return jsonError(c, 'La lista que intentás actualizar no existe.', 404);
+  }
+
+  try {
+    const importId = await repo.beginListImport(listId);
+    return jsonOk(c, { importId }, 201);
+  } catch (error) {
+    return jsonError(
+      c,
+      error instanceof Error ? error.message : 'No se pudo iniciar la importación.',
+      409
+    );
+  }
+}
+
+export async function appendListImportBatchHandler(c: Context<{ Bindings: Env }>) {
+  const listId = c.req.param('id');
+  if (!listId) return jsonError(c, 'Falta el identificador de la lista.', 400);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Cuerpo JSON inválido.', 400);
+  }
+  const parsed = ImportItemsBatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(c, parsed.error.issues[0]?.message || 'Lote de productos inválido.', 400);
+  }
+
+  const repo = new ListsRepository(c.env.DB);
+  try {
+    await repo.appendListImportItems(listId, parsed.data.importId, parsed.data.items);
+    return jsonOk(c, { accepted: parsed.data.items.length });
+  } catch (error) {
+    return jsonError(
+      c,
+      error instanceof Error ? error.message : 'No se pudo guardar el lote de productos.',
+      409
+    );
+  }
+}
+
+export async function completeListImportHandler(c: Context<{ Bindings: Env }>) {
+  const listId = c.req.param('id');
+  if (!listId) return jsonError(c, 'Falta el identificador de la lista.', 400);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Cuerpo JSON inválido.', 400);
+  }
+  const parsed = CompleteListImportSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(c, parsed.error.issues[0]?.message || 'Datos de importación inválidos.', 400);
+  }
+
+  const repo = new ListsRepository(c.env.DB);
+  const existing = await repo.findById(listId);
+  if (!existing) return jsonError(c, 'La lista que intentás actualizar no existe.', 404);
+
+  let driveFileId: string | undefined;
+  let canonicalUrl: string | null | undefined = parsed.data.driveUrl;
+  if (parsed.data.driveUrl) {
+    try {
+      const driveInfo = parseGoogleDriveUrl(parsed.data.driveUrl);
+      driveFileId = driveInfo.fileId;
+      canonicalUrl = driveInfo.canonicalUrl;
+    } catch (error) {
+      return jsonError(
+        c,
+        error instanceof Error ? error.message : 'URL de Google Drive inválida.',
+        400
+      );
+    }
+  }
+
+  try {
+    await repo.completeListImport({
+      listId,
+      importId: parsed.data.importId,
+      itemCount: parsed.data.itemCount,
+      parserId: parsed.data.parserId,
+      parserConfig: parsed.data.parserConfig,
+      driveUrl: canonicalUrl,
+      driveFileId,
+    });
+  } catch (error) {
+    return jsonError(
+      c,
+      error instanceof Error ? error.message : 'No se pudo finalizar la importación.',
+      409
+    );
+  }
+
+  return jsonOk(c, await repo.findById(listId));
+}
+
+export async function failListImportHandler(c: Context<{ Bindings: Env }>) {
+  const listId = c.req.param('id');
+  if (!listId) return jsonError(c, 'Falta el identificador de la lista.', 400);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Cuerpo JSON inválido.', 400);
+  }
+  const parsed = FailListImportSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(c, parsed.error.issues[0]?.message || 'Datos de importación inválidos.', 400);
+  }
+
+  const repo = new ListsRepository(c.env.DB);
+  try {
+    await repo.failListImport(listId, parsed.data.importId, parsed.data.message);
+    return jsonOk(c, { failed: true });
+  } catch (error) {
+    return jsonError(
+      c,
+      error instanceof Error ? error.message : 'No se pudo cerrar el lote de importación.',
+      409
+    );
+  }
 }
 
 /**

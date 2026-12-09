@@ -57,6 +57,8 @@ export function AdminPage() {
     codeColumn: '',
     nameColumn: '',
     priceColumn: '',
+    normalPriceColumn: '',
+    dateColumn: '',
     defaultCurrency: 'ARS',
   });
 
@@ -251,6 +253,8 @@ export function AdminPage() {
       codeColumn: '',
       nameColumn: '',
       priceColumn: '',
+      normalPriceColumn: '',
+      dateColumn: '',
       defaultCurrency: 'ARS',
     });
   };
@@ -322,11 +326,24 @@ export function AdminPage() {
     try {
       setReimportingId(list.id);
       setFeedback(null);
-      const updated = await apiService.reimportListFromDriveOrItems(list.id);
+      if (!list.driveUrl) throw new Error('La lista no tiene una URL de Google Drive configurada.');
+      const { buffer, canonicalUrl } = await apiService.downloadGoogleDriveWorkbookBinary(list.driveUrl);
+      const parsed = parseExcelBuffer(buffer, list.parserId, list.parserConfig);
+      if (parsed.hasCriticalErrors) {
+        throw new Error(parsed.issues[0]?.message || 'No se pudo interpretar la lista actualizada.');
+      }
+      const updated = await apiService.reimportListFromDriveOrItems(list.id, {
+        items: parsed.items,
+        parserId: list.parserId,
+        parserConfig: list.parserConfig,
+        driveUrl: canonicalUrl,
+      });
       setLists((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setFeedback({
         type: 'success',
-        text: `Lista "${updated.name}" re-importada desde Google Drive (${updated.itemCount} productos).`,
+        text: `Lista "${updated.name}" re-importada desde Google Drive (${updated.itemCount} productos).${
+          parsed.issues.length ? ` Se omitieron ${parsed.issues.length} fila(s) con advertencias.` : ''
+        }`,
       });
     } catch (err) {
       setFeedback({
@@ -424,7 +441,7 @@ export function AdminPage() {
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-blue-950">
             Administración de Listas
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -459,7 +476,7 @@ export function AdminPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna izquierda: Alta rápida de proveedor */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">1. Proveedores</h2>
+          <h2 className="text-base font-semibold text-blue-950">1. Proveedores</h2>
           <p className="mt-1 text-xs text-slate-500">
             Registrá cada proveedor antes de asociarle una o más listas de precios.
           </p>
@@ -475,7 +492,7 @@ export function AdminPage() {
             <button
               type="submit"
               disabled={creatingSupplier || !newSupplierName.trim()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-blue-950 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-900 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Agregar
@@ -647,7 +664,7 @@ export function AdminPage() {
                     type="button"
                     disabled={fetchingWorkbook || !driveUrl.trim()}
                     onClick={handleFetchFromGoogleDrive}
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-blue-950 px-4 py-2 text-sm font-medium text-white hover:bg-blue-900 disabled:opacity-50"
                   >
                     {fetchingWorkbook ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -701,7 +718,7 @@ export function AdminPage() {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Listas registradas</h2>
+            <h2 className="text-base font-semibold text-blue-950">Listas registradas</h2>
             <p className="text-xs text-slate-500">
               Consultá el estado de la última importación, volvé a sincronizar desde Google Drive o reemplazá el archivo.
             </p>

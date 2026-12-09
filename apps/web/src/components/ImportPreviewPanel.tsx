@@ -1,6 +1,6 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, SlidersHorizontal } from 'lucide-react';
 import type { CustomColumnMapping, ParseWorkbookResult } from '../types';
-import { formatPrice } from '../utils/formatters';
+import { formatPrice, formatPriceDate } from '../utils/formatters';
 
 interface ImportPreviewPanelProps {
   result: ParseWorkbookResult;
@@ -60,7 +60,7 @@ export function ImportPreviewPanel({
             <p className="mb-3 text-xs font-medium text-slate-700">
               Indicá la hoja, fila de títulos y la letra o nombre de cada columna de este Excel:
             </p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">Hoja del Excel</label>
                 <select
@@ -144,7 +144,7 @@ export function ImportPreviewPanel({
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Columna Precio *
+                  Columna Precio final *
                 </label>
                 <input
                   type="text"
@@ -152,6 +152,36 @@ export function ImportPreviewPanel({
                   value={customConfig.priceColumn}
                   onChange={(e) =>
                     onChangeCustomConfig({ ...customConfig, priceColumn: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Columna Precio normal (opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: D o PRECIO BASE"
+                  value={customConfig.normalPriceColumn || ''}
+                  onChange={(e) =>
+                    onChangeCustomConfig({ ...customConfig, normalPriceColumn: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Columna Fecha del precio (opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej: E o FECHA"
+                  value={customConfig.dateColumn || ''}
+                  onChange={(e) =>
+                    onChangeCustomConfig({ ...customConfig, dateColumn: e.target.value })
                   }
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
                 />
@@ -185,13 +215,11 @@ export function ImportPreviewPanel({
       )}
 
       {/* Advertencias no bloqueantes */}
-      {warningIssues.length > 0 && criticalIssues.length === 0 && (
+      {warningIssues.length > 0 && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div>
-            <p className="font-medium">
-              Se omitieron {warningIssues.length} fila(s) con precios en cero o no numéricos:
-            </p>
+            <p className="font-medium">Hay {warningIssues.length} advertencia(s) en los datos importados:</p>
             <p className="mt-0.5 text-amber-800">{warningIssues[0]?.message}</p>
           </div>
         </div>
@@ -209,7 +237,9 @@ export function ImportPreviewPanel({
                 <tr>
                   <th className="px-3.5 py-2 font-medium">Código</th>
                   <th className="px-3.5 py-2 font-medium">Producto</th>
-                  <th className="px-3.5 py-2 text-right font-medium">Precio calculado</th>
+                  <th className="whitespace-nowrap px-3.5 py-2 text-right font-medium">Precio normal</th>
+                  <th className="whitespace-nowrap px-3.5 py-2 text-right font-medium">Precio final</th>
+                  <th className="whitespace-nowrap px-3.5 py-2 font-medium">Fecha del precio</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -219,8 +249,16 @@ export function ImportPreviewPanel({
                       {item.code || '—'}
                     </td>
                     <td className="px-3.5 py-2 text-slate-900">{item.name}</td>
-                    <td className="whitespace-nowrap px-3.5 py-2 text-right font-semibold tabular-nums text-slate-900">
+                    <td className="whitespace-nowrap px-3.5 py-2 text-right tabular-nums text-slate-700">
+                      {item.normalPrice === null || item.normalPrice === undefined
+                        ? '—'
+                        : formatPrice(item.normalPrice, item.currency)}
+                    </td>
+                    <td className="whitespace-nowrap px-3.5 py-2 text-right font-semibold tabular-nums text-orange-700">
                       {formatPrice(item.price, item.currency)}
+                    </td>
+                    <td className="whitespace-nowrap px-3.5 py-2 text-slate-600">
+                      {formatPriceDate(item.priceDate)}
                     </td>
                   </tr>
                 ))}
