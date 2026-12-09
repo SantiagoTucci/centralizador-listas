@@ -208,6 +208,13 @@ export class ListsRepository {
     return id;
   }
 
+  async updateName(id: string, name: string): Promise<void> {
+    await this.db
+      .prepare('UPDATE price_lists SET name = ? WHERE id = ?')
+      .bind(name, id)
+      .run();
+  }
+
   async markImportError(listId: string, errorMessage: string): Promise<void> {
     await this.db
       .prepare(
@@ -345,6 +352,7 @@ export class ListsRepository {
     listId: string;
     importId: string;
     itemCount: number;
+    sourceType?: SourceType;
     parserId?: string;
     parserConfig?: CustomColumnMapping | null;
     driveUrl?: string | null;
@@ -366,6 +374,7 @@ export class ListsRepository {
     const existing = await this.findById(params.listId);
     if (!existing) throw new Error('La lista de precios no existe.');
     const nowIso = new Date().toISOString();
+    const nextSourceType = params.sourceType ?? existing.sourceType;
     const nextParserId = params.parserId ?? existing?.parserId ?? 'auto-configurable';
     const nextConfigJson =
       params.parserConfig !== undefined
@@ -382,10 +391,14 @@ export class ListsRepository {
       this.db
         .prepare(
           `UPDATE price_lists
-           SET parser_id = ?,
+           SET source_type = ?,
+               parser_id = ?,
                parser_config_json = ?,
                drive_url = ?,
-               drive_file_id = COALESCE(?, drive_file_id),
+               drive_file_id = CASE
+                 WHEN ? = 'upload' THEN NULL
+                 ELSE COALESCE(?, drive_file_id)
+               END,
                r2_object_key = ?,
                active_import_id = ?,
                pending_import_id = NULL,
@@ -396,9 +409,11 @@ export class ListsRepository {
            WHERE id = ? AND pending_import_id = ?`
         )
         .bind(
+          nextSourceType,
           nextParserId,
           nextConfigJson,
           nextDriveUrl,
+          nextSourceType,
           params.driveFileId ?? null,
           nextR2Key,
           params.importId,
@@ -482,6 +497,7 @@ export class ListsRepository {
   async replaceListItemsAtomically(params: {
     listId: string;
     items: ParsedProductItem[];
+    sourceType?: SourceType;
     parserId?: string;
     parserConfig?: CustomColumnMapping | null;
     driveUrl?: string | null;

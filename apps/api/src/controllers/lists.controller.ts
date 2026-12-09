@@ -9,6 +9,7 @@ import {
   PriceDateSchema,
   parseGoogleDriveUrl,
   StartListImportSchema,
+  UpdateListNameSchema,
   type CustomColumnMapping,
 } from '@ferresur/shared';
 import type { Env } from '../types';
@@ -54,6 +55,38 @@ export async function getListByIdHandler(c: Context<{ Bindings: Env }>) {
     return jsonError(c, 'La lista de precios solicitada no existe.', 404);
   }
   return jsonOk(c, list);
+}
+
+export async function updateListNameHandler(c: Context<{ Bindings: Env }>) {
+  const id = c.req.param('id');
+  if (!id) {
+    return jsonError(c, 'Falta el identificador de la lista.', 400);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return jsonError(c, 'Cuerpo JSON inválido.', 400);
+  }
+
+  const parsed = UpdateListNameSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(c, parsed.error.issues[0]?.message || 'Nombre de lista inválido.', 400);
+  }
+
+  const repo = new ListsRepository(c.env.DB);
+  const existing = await repo.findById(id);
+  if (!existing) {
+    return jsonError(c, 'La lista de precios solicitada no existe.', 404);
+  }
+
+  await repo.updateName(id, parsed.data.name);
+  const updated = await repo.findById(id);
+  if (!updated) {
+    return jsonError(c, 'La lista de precios solicitada no existe.', 404);
+  }
+  return jsonOk(c, updated);
 }
 
 export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
@@ -316,10 +349,15 @@ export async function completeListImportHandler(c: Context<{ Bindings: Env }>) {
   if (!existing) return jsonError(c, 'La lista que intentás actualizar no existe.', 404);
 
   let driveFileId: string | undefined;
-  let canonicalUrl: string | null | undefined = parsed.data.driveUrl;
-  if (parsed.data.driveUrl) {
+  const sourceType = parsed.data.sourceType ?? existing.sourceType;
+  let canonicalUrl: string | null = null;
+  if (sourceType === 'gdrive') {
+    const driveUrl = parsed.data.driveUrl ?? existing.driveUrl;
+    if (!driveUrl) {
+      return jsonError(c, 'Debés ingresar la URL de Google Drive para este origen.', 400);
+    }
     try {
-      const driveInfo = parseGoogleDriveUrl(parsed.data.driveUrl);
+      const driveInfo = parseGoogleDriveUrl(driveUrl);
       driveFileId = driveInfo.fileId;
       canonicalUrl = driveInfo.canonicalUrl;
     } catch (error) {
@@ -336,6 +374,7 @@ export async function completeListImportHandler(c: Context<{ Bindings: Env }>) {
       listId,
       importId: parsed.data.importId,
       itemCount: parsed.data.itemCount,
+      sourceType,
       parserId: parsed.data.parserId,
       parserConfig: parsed.data.parserConfig,
       driveUrl: canonicalUrl,
@@ -526,21 +565,35 @@ export async function reimportListHandler(c: Context<{ Bindings: Env }>) {
         );
       }
 
+      const sourceType = validated.data.sourceType ?? existing.sourceType;
       let driveFileId: string | undefined;
-      let canonicalUrl: string | null | undefined = validated.data.driveUrl;
-      if (validated.data.driveUrl) {
-        const parsedDrive = parseGoogleDriveUrl(validated.data.driveUrl);
-        driveFileId = parsedDrive.fileId;
-        canonicalUrl = parsedDrive.canonicalUrl;
+      let canonicalUrl: string | null = null;
+      if (sourceType === 'gdrive') {
+        const driveUrl = validated.data.driveUrl ?? existing.driveUrl;
+        if (!driveUrl) {
+          return jsonError(c, 'Debés ingresar la URL de Google Drive para este origen.', 400);
+        }
+        try {
+          const parsedDrive = parseGoogleDriveUrl(driveUrl);
+          driveFileId = parsedDrive.fileId;
+          canonicalUrl = parsedDrive.canonicalUrl;
+        } catch (error) {
+          return jsonError(
+            c,
+            error instanceof Error ? error.message : 'URL de Google Drive inválida.',
+            400
+          );
+        }
       }
 
       await listsRepo.replaceListItemsAtomically({
         listId: id,
         items: validated.data.items,
+        sourceType,
         parserId: validated.data.parserId ?? existing.parserId,
         parserConfig:
           validated.data.parserConfig !== undefined ? validated.data.parserConfig : existing.parserConfig,
-        driveUrl: canonicalUrl !== undefined ? canonicalUrl : existing.driveUrl,
+        driveUrl: canonicalUrl,
         driveFileId,
       });
 

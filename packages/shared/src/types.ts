@@ -160,7 +160,12 @@ export const CreateListSchema = z.object({
     .optional(),
 });
 
+export const UpdateListNameSchema = z.object({
+  name: z.string().trim().min(2, 'El nombre de la lista debe tener al menos 2 caracteres').max(150),
+});
+
 export const ImportBatchPayloadSchema = z.object({
+  sourceType: z.enum(['upload', 'gdrive']).optional(),
   parserId: z.string().trim().min(1).optional(),
   parserConfig: CustomColumnMappingSchema.optional().nullable(),
   driveUrl: z.string().trim().url().optional().nullable(),
@@ -171,6 +176,7 @@ export const ImportBatchPayloadSchema = z.object({
 });
 
 export const StartListImportSchema = z.object({
+  sourceType: z.enum(['upload', 'gdrive']).optional(),
   parserId: z.string().trim().min(1).optional(),
   parserConfig: CustomColumnMappingSchema.optional().nullable(),
   driveUrl: z.string().trim().url().optional().nullable(),

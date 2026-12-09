@@ -7,9 +7,12 @@ import {
   FileUp,
   KeyRound,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
+  Save,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ImportPreviewPanel } from '../components/ImportPreviewPanel';
@@ -67,6 +70,9 @@ export function AdminPage() {
   const [publishing, setPublishing] = useState(false);
   const [reimportingId, setReimportingId] = useState<string | null>(null);
   const [updatingFileForList, setUpdatingFileForList] = useState<PriceListSummary | null>(null);
+  const [editingListId, setEditingListId] = useState<string | null>(null);
+  const [editingListName, setEditingListName] = useState('');
+  const [savingListName, setSavingListName] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -242,6 +248,7 @@ export function AdminPage() {
 
   const resetImportForm = () => {
     setListName('');
+    setSourceType('upload');
     setDriveUrl('');
     setWorkbookBuffer(null);
     setLoadedFileLabel(null);
@@ -274,9 +281,10 @@ export function AdminPage() {
       if (updatingFileForList) {
         const updated = await apiService.reimportListFromDriveOrItems(updatingFileForList.id, {
           items: previewResult.items,
+          sourceType,
           parserId: selectedParserId,
           parserConfig: effectiveConfig,
-          driveUrl: sourceType === 'gdrive' ? driveUrl : updatingFileForList.driveUrl,
+          driveUrl: sourceType === 'gdrive' ? driveUrl.trim() : null,
         });
         setLists((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
         setFeedback({
@@ -334,6 +342,7 @@ export function AdminPage() {
       }
       const updated = await apiService.reimportListFromDriveOrItems(list.id, {
         items: parsed.items,
+        sourceType: 'gdrive',
         parserId: list.parserId,
         parserConfig: list.parserConfig,
         driveUrl: canonicalUrl,
@@ -363,13 +372,56 @@ export function AdminPage() {
     setSourceType(list.sourceType);
     setDriveUrl(list.driveUrl || '');
     setSelectedParserId(list.parserId);
-    if (list.parserConfig) {
-      setCustomConfig(list.parserConfig);
-      setShowColumnMapper(true);
-    }
+    setCustomConfig(list.parserConfig ?? {
+      sheetName: '',
+      headerRow: 1,
+      codeColumn: '',
+      nameColumn: '',
+      priceColumn: '',
+      normalPriceColumn: '',
+      dateColumn: '',
+      defaultCurrency: 'ARS',
+    });
+    setShowColumnMapper(Boolean(list.parserConfig));
     setWorkbookBuffer(null);
     setLoadedFileLabel(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartRenameList = (list: PriceListSummary) => {
+    setEditingListId(list.id);
+    setEditingListName(list.name);
+    setFeedback(null);
+  };
+
+  const handleCancelRenameList = () => {
+    setEditingListId(null);
+    setEditingListName('');
+  };
+
+  const handleSaveListName = async (list: PriceListSummary) => {
+    const name = editingListName.trim();
+    if (name.length < 2) {
+      setFeedback({ type: 'error', text: 'El nombre de la lista debe tener al menos 2 caracteres.' });
+      return;
+    }
+
+    try {
+      setSavingListName(true);
+      setFeedback(null);
+      const updated = await apiService.updateListName(list.id, name);
+      setLists((prev) => prev.map((current) => (current.id === updated.id ? updated : current)));
+      setUpdatingFileForList((current) => (current?.id === updated.id ? updated : current));
+      handleCancelRenameList();
+      setFeedback({ type: 'success', text: `Nombre de la lista actualizado a "${updated.name}".` });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'No se pudo actualizar el nombre de la lista.',
+      });
+    } finally {
+      setSavingListName(false);
+    }
   };
 
   const handleDeleteList = async (list: PriceListSummary) => {
@@ -747,9 +799,61 @@ export function AdminPage() {
                 {lists.map((list) => (
                   <tr key={list.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3.5">
-                      <div className="font-semibold text-slate-900">
-                        {list.supplierName} – {list.name}
-                      </div>
+                      {editingListId === list.id ? (
+                        <form
+                          className="flex items-center gap-1.5"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void handleSaveListName(list);
+                          }}
+                        >
+                          <span className="shrink-0 font-medium text-slate-600">{list.supplierName} –</span>
+                          <input
+                            autoFocus
+                            aria-label="Nombre de la lista"
+                            maxLength={150}
+                            value={editingListName}
+                            onChange={(event) => setEditingListName(event.target.value)}
+                            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-sm font-medium outline-none focus:border-blue-800"
+                          />
+                          <button
+                            type="submit"
+                            disabled={savingListName}
+                            aria-label="Guardar nombre"
+                            title="Guardar nombre"
+                            className="rounded-md p-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                          >
+                            {savingListName ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Save className="h-4 w-4" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingListName}
+                            onClick={handleCancelRenameList}
+                            aria-label="Cancelar edición del nombre"
+                            title="Cancelar"
+                            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                          <span>{list.supplierName} – {list.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleStartRenameList(list)}
+                            aria-label={`Editar nombre de ${list.name}`}
+                            title="Editar nombre"
+                            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-blue-900"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                       <Link
                         to={`/lists/${list.id}`}
                         className="text-xs font-medium text-slate-500 underline hover:text-slate-900"

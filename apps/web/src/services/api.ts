@@ -105,6 +105,7 @@ async function uploadProductBatches(
   listId: string,
   items: ParsedProductItem[],
   metadata: {
+    sourceType?: SourceType;
     parserId?: string;
     parserConfig?: CustomColumnMapping | null;
     driveUrl?: string | null;
@@ -185,7 +186,6 @@ export const apiService = {
   getGlobalProducts: (
     search?: string,
     filters?: {
-      sortDir?: 'asc' | 'desc';
       limit?: number;
       offset?: number;
     }
@@ -195,7 +195,6 @@ export const apiService = {
       offset: String(filters?.offset ?? 0),
     });
     if (search?.trim()) params.set('q', search.trim());
-    if (filters?.sortDir) params.set('sortDir', filters.sortDir);
     return requestJson<PaginatedResult<GlobalProductPriceRow>>(`/products?${params}`);
   },
 
@@ -203,7 +202,7 @@ export const apiService = {
     listId: string,
     params?: {
       search?: string;
-      sortBy?: 'name' | 'price' | 'date' | 'row';
+      sortBy?: 'name' | 'price' | 'row';
       sortDir?: 'asc' | 'desc';
       limit?: number;
       offset?: number;
@@ -275,6 +274,7 @@ export const apiService = {
     listId: string,
     payload?: {
       items?: ParsedProductItem[];
+      sourceType?: SourceType;
       parserId?: string;
       parserConfig?: CustomColumnMapping | null;
       driveUrl?: string | null;
@@ -289,6 +289,12 @@ export const apiService = {
       body: JSON.stringify(payload ?? {}),
     });
   },
+
+  updateListName: (listId: string, name: string) =>
+    requestJson<PriceListSummary>(`/lists/${encodeURIComponent(listId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
 
   deleteList: (listId: string) =>
     requestJson<{ deletedId: string }>(`/lists/${encodeURIComponent(listId)}`, {

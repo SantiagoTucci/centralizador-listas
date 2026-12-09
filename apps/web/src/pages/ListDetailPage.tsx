@@ -3,9 +3,9 @@ import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Search } from 'lucide-react
 import { Link, useParams } from 'react-router-dom';
 import { apiService } from '../services/api';
 import type { PriceListSummary, ProductPriceRow } from '../types';
-import { formatDateTime, formatPrice, formatPriceDate } from '../utils/formatters';
+import { formatDateTime, formatPrice } from '../utils/formatters';
 
-type SortField = 'row' | 'name' | 'price' | 'date';
+type SortField = 'row' | 'name' | 'price';
 type SortDirection = 'asc' | 'desc';
 const PAGE_SIZE = 200;
 
@@ -56,7 +56,7 @@ export function ListDetailPage() {
     };
   }, [id, search, sortBy, sortDir, page]);
 
-  const toggleSort = (field: 'name' | 'price' | 'date') => {
+  const toggleSort = (field: 'name' | 'price') => {
     setPage(0);
     if (sortBy !== field) {
       setSortBy(field);
@@ -69,7 +69,7 @@ export function ListDetailPage() {
     }
   };
 
-  const renderSortIcon = (field: 'name' | 'price' | 'date') => {
+  const renderSortIcon = (field: 'name' | 'price') => {
     if (sortBy !== field) return <ArrowUpDown className="h-3.5 w-3.5 text-blue-200" />;
     return sortDir === 'asc' ? (
       <ArrowUp className="h-3.5 w-3.5 text-white" />
@@ -135,11 +135,11 @@ export function ListDetailPage() {
 
       <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-sm">
+          <table className="w-full min-w-[680px] table-fixed border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
-                <th className="w-[12%] px-2 py-3.5">Código</th>
-                <th className="w-[43%] px-2 py-3.5">
+                <th className="w-[14%] px-2 py-3.5">Código</th>
+                <th className="w-[46%] px-2 py-3.5">
                   <button
                     type="button"
                     onClick={() => toggleSort('name')}
@@ -149,8 +149,8 @@ export function ListDetailPage() {
                     {renderSortIcon('name')}
                   </button>
                 </th>
-                <th className="w-[15%] px-2 py-3.5 text-right">Precio normal</th>
-                <th className="w-[16%] px-2 py-3.5 text-right">
+                <th className="w-[20%] px-2 py-3.5 text-right">Precio normal</th>
+                <th className="w-[20%] px-2 py-3.5 text-right">
                   <button
                     type="button"
                     onClick={() => toggleSort('price')}
@@ -158,16 +158,6 @@ export function ListDetailPage() {
                   >
                     Precio final
                     {renderSortIcon('price')}
-                  </button>
-                </th>
-                <th className="w-[14%] px-2 py-3.5">
-                  <button
-                    type="button"
-                    onClick={() => toggleSort('date')}
-                    className="inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-white"
-                  >
-                    Fecha del precio
-                    {renderSortIcon('date')}
                   </button>
                 </th>
               </tr>
@@ -188,14 +178,11 @@ export function ListDetailPage() {
                     <td className="px-2 py-3.5">
                       <div className="ml-auto h-4 w-24 animate-pulse rounded bg-slate-100" />
                     </td>
-                    <td className="px-2 py-3.5">
-                      <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
-                    </td>
                   </tr>
                 ))
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-slate-500">
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-slate-500">
                     {search.trim()
                       ? 'No hay productos que coincidan con la búsqueda.'
                       : 'Esta lista no contiene productos cargados.'}
@@ -219,9 +206,6 @@ export function ListDetailPage() {
                     </td>
                     <td className="whitespace-nowrap px-2 py-3 text-right text-xs font-semibold tabular-nums text-orange-700">
                       {formatPrice(item.price, item.currency)}
-                    </td>
-                    <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-600">
-                      {formatPriceDate(item.priceDate)}
                     </td>
                   </tr>
                 ))

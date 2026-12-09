@@ -13,6 +13,7 @@ import {
   getParsersHandler,
   reimportListHandler,
   startListImportHandler,
+  updateListNameHandler,
   uploadListFileHandler,
 } from '../controllers/lists.controller';
 import { requireAdminAuth } from '../middleware/adminAuth';
@@ -26,6 +27,7 @@ listsRoutes.get('/:id', getListByIdHandler);
 listsRoutes.get('/:id/products', getListProductsHandler);
 
 // Operaciones administrativas protegidas
+listsRoutes.patch('/:id', requireAdminAuth, updateListNameHandler);
 listsRoutes.post('/gdrive/fetch', requireAdminAuth, fetchGoogleDrivePreviewHandler);
 listsRoutes.post('/upload', requireAdminAuth, uploadListFileHandler);
 listsRoutes.post('/', requireAdminAuth, createListHandler);

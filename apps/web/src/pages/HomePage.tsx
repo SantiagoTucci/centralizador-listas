@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, FileSpreadsheet, Search } from 'lucide-react';
+import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiService } from '../services/api';
 import type { GlobalProductPriceRow } from '../types';
-import { formatPrice, formatPriceDate } from '../utils/formatters';
+import { formatPrice } from '../utils/formatters';
 
 const PAGE_SIZE = 100;
 
@@ -12,7 +12,6 @@ export function HomePage() {
   const [totalCount, setTotalCount] = useState(0);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +22,6 @@ export function HomePage() {
         setLoading(true);
         setError(null);
         const result = await apiService.getGlobalProducts(search, {
-          sortDir,
           limit: PAGE_SIZE,
           offset: page * PAGE_SIZE,
         });
@@ -47,7 +45,7 @@ export function HomePage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [search, sortDir, page]);
+  }, [search, page]);
 
   const hasSearch = Boolean(search.trim());
   const hasFilters = hasSearch;
@@ -127,27 +125,14 @@ export function HomePage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] table-fixed border-collapse text-left text-sm">
+            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
-                  <th className="w-[11%] px-2 py-3.5">Código</th>
-                  <th className="w-[30%] px-2 py-3.5">Producto / Descripción</th>
-                  <th className="w-[15%] px-2 py-3.5">Lista</th>
-                  <th className="w-[15%] px-2 py-3.5 text-right">Precio normal</th>
-                  <th className="w-[15%] px-2 py-3.5 text-right">Precio final</th>
-                  <th className="w-[14%] px-2 py-3.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSortDir((direction) => direction === 'asc' ? 'desc' : 'asc');
-                        setPage(0);
-                      }}
-                      className="ml-auto inline-flex items-center gap-1.5 hover:text-white"
-                    >
-                      Fecha del precio
-                      {sortDir === 'asc' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}
-                    </button>
-                  </th>
+                  <th className="w-[12%] px-2 py-3.5">Código</th>
+                  <th className="w-[36%] px-2 py-3.5">Producto / Descripción</th>
+                  <th className="w-[18%] px-2 py-3.5">Lista</th>
+                  <th className="w-[17%] px-2 py-3.5 text-right">Precio normal</th>
+                  <th className="w-[17%] px-2 py-3.5 text-right">Precio final</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -179,9 +164,6 @@ export function HomePage() {
                     </td>
                     <td className="whitespace-nowrap px-2 py-3.5 text-right text-xs font-semibold tabular-nums text-orange-700">
                       {formatPrice(product.price, product.currency)}
-                    </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-xs text-slate-600">
-                      {formatPriceDate(product.priceDate)}
                     </td>
                   </tr>
                 ))}

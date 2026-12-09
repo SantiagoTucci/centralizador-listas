@@ -32,6 +32,78 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(res.status).toBe(401);
   });
 
+  it('actualiza el nombre de una lista y rechaza nombres vacíos o demasiado cortos', async () => {
+    const listRow = {
+      id: 'list-1',
+      supplier_id: 'supplier-1',
+      supplier_name: 'Ferretería Central',
+      name: 'Lista anterior',
+      source_type: 'upload',
+      drive_url: null,
+      r2_object_key: null,
+      parser_id: 'auto-configurable',
+      parser_config_json: null,
+      imported_at: '2025-01-15T00:00:00.000Z',
+      latest_price_date: '2025-01-15',
+      item_count: 12,
+      last_import_status: 'success',
+      last_import_error: null,
+      created_at: '2025-01-01T00:00:00.000Z',
+    };
+    const db = {
+      prepare: (sql: string) => {
+        const statement = {
+          values: [] as unknown[],
+          bind(...values: unknown[]) {
+            statement.values = values;
+            return statement;
+          },
+          first: async () => listRow,
+          run: async () => {
+            if (sql.startsWith('UPDATE price_lists SET name')) {
+              listRow.name = String(statement.values[0]);
+            }
+            return { meta: { changes: 1 } };
+          },
+        };
+        return statement;
+      },
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request(
+      '/api/lists/list-1',
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': 'secreto-test',
+        },
+        body: JSON.stringify({ name: 'Lista nueva' }),
+      },
+      env
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; data: { name: string } };
+    expect(body.data.name).toBe('Lista nueva');
+
+    const invalidRes = await app.request(
+      '/api/lists/list-1',
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': 'secreto-test',
+        },
+        body: JSON.stringify({ name: '  ' }),
+      },
+      env
+    );
+    expect(invalidRes.status).toBe(400);
+  });
+
   it('expone públicamente el catálogo de parsers disponibles en GET /api/lists/parsers', async () => {
     const res = await app.request('/api/lists/parsers', {}, createMockEnv());
     expect(res.status).toBe(200);
