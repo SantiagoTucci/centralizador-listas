@@ -4,6 +4,7 @@ import type { Env } from './types';
 import { listsRoutes } from './routes/lists.routes';
 import { productsRoutes } from './routes/products.routes';
 import { suppliersRoutes } from './routes/suppliers.routes';
+import { D1_QUOTA_ERROR_MESSAGE, getD1QuotaErrorMessage } from './utils/d1Errors';
 import { jsonError, jsonOk } from './utils/httpResponse';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -55,6 +56,9 @@ app.notFound((c) => jsonError(c, `Ruta no encontrada: ${c.req.path}`, 404));
 
 app.onError((err, c) => {
   console.error('[Ferresur API Error]:', err);
+  if (getD1QuotaErrorMessage(err)) {
+    return jsonError(c, D1_QUOTA_ERROR_MESSAGE, 503);
+  }
   return jsonError(c, 'Ocurrió un error interno procesando la solicitud.', 500);
 });
 

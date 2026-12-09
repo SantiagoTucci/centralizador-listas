@@ -16,7 +16,7 @@ export function ListDetailPage() {
   const [items, setItems] = useState<ProductPriceRow[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>('row');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,10 @@ export function ListDetailPage() {
         if (active) {
           setList(res.list);
           setItems(res.items);
-          setTotalCount(res.totalCount);
+          setHasMore(res.hasMore);
+          if (page > 0 && res.items.length === 0) {
+            setPage((current) => Math.max(0, current - 1));
+          }
         }
       } catch (err) {
         if (active) {
@@ -102,10 +105,8 @@ export function ListDetailPage() {
                 </h1>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Última actualización: {formatDateTime(list.importedAt)} · Mostrando{' '}
-                {totalCount === 0 ? 0 : page * PAGE_SIZE + 1}–
-                {(page * PAGE_SIZE + items.length).toLocaleString('es-AR')} de{' '}
-                {totalCount.toLocaleString('es-AR')} productos
+                Última actualización: {formatDateTime(list.importedAt)} · Página {page + 1} ·{' '}
+                {items.length.toLocaleString('es-AR')} productos en esta página
               </p>
             </div>
 
@@ -214,11 +215,9 @@ export function ListDetailPage() {
             </tbody>
           </table>
         </div>
-        {totalCount > PAGE_SIZE && (
+        {(page > 0 || hasMore) && (
           <div className="mt-4 flex items-center justify-between gap-3 text-sm text-slate-600">
-            <span>
-              Página {page + 1} de {Math.ceil(totalCount / PAGE_SIZE)}
-            </span>
+            <span>Página {page + 1}</span>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -231,7 +230,7 @@ export function ListDetailPage() {
               <button
                 type="button"
                 onClick={() => setPage((current) => current + 1)}
-                disabled={(page + 1) * PAGE_SIZE >= totalCount}
+                disabled={!hasMore || loading}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-blue-950 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Siguiente

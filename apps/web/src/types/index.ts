@@ -7,6 +7,7 @@ export type {
   ParseWorkbookResult,
   ParsedProductItem,
   ParserDefinition,
+  PriceListCatalogItem,
   PriceListSummary,
   ProductPriceRow,
   SourceType,

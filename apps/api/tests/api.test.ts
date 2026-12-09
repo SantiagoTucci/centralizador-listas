@@ -46,6 +46,25 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(body.data.service).toBe('ferresur-api');
   });
 
+  it('devuelve un mensaje claro cuando D1 rechaza una consulta por cuota', async () => {
+    const env = createMockEnv();
+    env.DB = {
+      prepare: () => {
+        throw new Error('D1_ERROR: daily read quota exceeded');
+      },
+    } as unknown as D1Database;
+
+    const res = await app.request('/api/products', {}, env);
+    const body = (await res.json()) as {
+      ok: boolean;
+      error: { message: string };
+    };
+
+    expect(res.status).toBe(503);
+    expect(body.ok).toBe(false);
+    expect(body.error.message).toContain('límite de uso de la base D1');
+  });
+
   it('bloquea con 401 las operaciones administrativas sin token válido', async () => {
     const res = await app.request(
       '/api/suppliers',
@@ -146,6 +165,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       sql: string;
       values: unknown[];
       bind: (...values: unknown[]) => MockStatement;
+      all: () => Promise<{ results: Array<Record<string, unknown>> }>;
     };
     const preparedStatements: MockStatement[] = [];
     const db = {
@@ -157,33 +177,27 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
             statement.values = values;
             return statement;
           },
+          all: async () => ({ results: products }),
         };
         preparedStatements.push(statement);
         return statement;
       },
-      batch: async () => [
-        { results: [{ total_count: 21 }] },
-        {
-          results: [
-            {
-              id: 'price-1',
-              product_id: 'product-1',
-              list_id: 'list-1',
-              code: 'CL-01',
-              name: 'Clavo',
-              price: 125.5,
-              normal_price: 110,
-              price_date: '2025-01-15',
-              currency: 'ARS',
-              unit: 'kg',
-              row_number: 4,
-              list_name: 'Lista diciembre',
-              supplier_name: 'Ferretería Central',
-            },
-          ],
-        },
-      ],
     } as unknown as D1Database;
+    const products = Array.from({ length: 31 }, (_, index) => ({
+      id: `price-${index + 1}`,
+      product_id: `product-${index + 1}`,
+      list_id: 'list-1',
+      code: `CL-${index + 1}`,
+      name: 'Clavo',
+      price: 125.5,
+      normal_price: 110,
+      price_date: '2025-01-15',
+      currency: 'ARS',
+      unit: 'kg',
+      row_number: index + 4,
+      list_name: 'Lista diciembre',
+      supplier_name: 'Ferretería Central',
+    }));
     const env = createMockEnv();
     env.DB = db;
 
@@ -194,10 +208,11 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(preparedStatements[0].sql).toContain('SELECT COUNT(*) AS total_count');
-    expect(preparedStatements[1].sql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
-    expect(preparedStatements[1].sql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
-    expect(preparedStatements[1].sql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
+    expect(preparedStatements).toHaveLength(1);
+    expect(preparedStatements[0].sql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
+    expect(preparedStatements[0].sql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
+    expect(preparedStatements[0].sql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
+    expect(preparedStatements[0].sql).not.toContain('COUNT(');
     expect(preparedStatements[0].values).toEqual([
       '%clavo%',
       '%clavo%',
@@ -205,15 +220,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       '%clavo%',
       '2025-01-01',
       '2025-01-31',
-    ]);
-    expect(preparedStatements[1].values).toEqual([
-      '%clavo%',
-      '%clavo%',
-      '%clavo%',
-      '%clavo%',
-      '2025-01-01',
-      '2025-01-31',
-      30,
+      31,
       10,
     ]);
 
@@ -226,11 +233,12 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
           normalPrice: number | null;
           priceDate: string;
         }>;
-        totalCount: number;
+        hasMore: boolean;
       };
     };
     expect(body.ok).toBe(true);
-    expect(body.data.totalCount).toBe(21);
+    expect(body.data.hasMore).toBe(true);
+    expect(body.data.items).toHaveLength(30);
     expect(body.data.items[0]).toMatchObject({
       listName: 'Lista diciembre',
       supplierName: 'Ferretería Central',
@@ -284,6 +292,46 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(body.data[0]).toMatchObject({ itemCount: 24, latestPriceDate: '2025-01-14' });
   });
 
+  it('devuelve un catálogo liviano de listas sin configuración ni lectura de productos', async () => {
+    let preparedSql = '';
+    const db = {
+      prepare: (sql: string) => {
+        preparedSql = sql;
+        return {
+          all: async () => ({
+            results: [
+              {
+                id: 'list-1',
+                supplier_name: 'Ferretería Central',
+                name: 'Lista enero',
+                item_count: 24,
+              },
+            ],
+          }),
+        };
+      },
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request('/api/lists/catalog', {}, env);
+
+    expect(res.status).toBe(200);
+    expect(preparedSql).toContain('pl.item_count');
+    expect(preparedSql).not.toContain('parser_config_json');
+    expect(preparedSql).not.toContain('price_items');
+    const body = (await res.json()) as {
+      ok: boolean;
+      data: Array<{ id: string; supplierName: string; name: string; itemCount: number }>;
+    };
+    expect(body.data[0]).toEqual({
+      id: 'list-1',
+      supplierName: 'Ferretería Central',
+      name: 'Lista enero',
+      itemCount: 24,
+    });
+  });
+
   it('rechaza filtros de fecha inválidos', async () => {
     const res = await app.request('/api/products?dateFrom=15-01-2025', {}, createMockEnv());
     expect(res.status).toBe(400);
@@ -313,7 +361,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       prepare: (sql: string) => {
         const statement = {
           bind: (...values: unknown[]) => {
-            if (sql.includes('COUNT(*) OVER()')) {
+            if (sql.includes('FROM price_items pi')) {
               productSql = sql;
               productBindings = values;
             }
@@ -334,7 +382,6 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
                 currency: 'ARS',
                 unit: 'kg',
                 row_number: 5,
-                total_count: 21,
               },
             ],
           }),
@@ -352,14 +399,14 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(productSql).toContain('COUNT(*) OVER() AS total_count');
+    expect(productSql).not.toContain('COUNT(');
     expect(productSql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
-    expect(productBindings).toEqual(['list-1', '2025-01-01', 30, 10]);
+    expect(productBindings).toEqual(['list-1', '2025-01-01', 31, 10]);
     const body = (await res.json()) as {
       ok: boolean;
-      data: { items: Array<{ normalPrice: number; priceDate: string }>; totalCount: number };
+      data: { items: Array<{ normalPrice: number; priceDate: string }>; hasMore: boolean };
     };
-    expect(body.data.totalCount).toBe(21);
+    expect(body.data.hasMore).toBe(false);
     expect(body.data.items[0]).toMatchObject({ normalPrice: 200, priceDate: '2025-01-10' });
   });
 });

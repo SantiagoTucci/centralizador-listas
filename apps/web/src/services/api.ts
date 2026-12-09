@@ -4,6 +4,7 @@ import type {
   PaginatedResult,
   ParsedProductItem,
   ParserDefinition,
+  PriceListCatalogItem,
   PriceListSummary,
   ProductPriceRow,
   SourceType,
@@ -13,7 +14,7 @@ import { MAX_IMPORT_BATCH_SIZE, MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 const ADMIN_TOKEN_STORAGE_KEY = 'ferresur_admin_session_token';
-const GET_CACHE_TTL_MS = 15_000;
+const GET_CACHE_TTL_MS = 45_000;
 const GET_CACHE_MAX_ENTRIES = 24;
 const getResponseCache = new Map<string, { expiresAt: number; value: unknown }>();
 const inFlightGetRequests = new Map<string, Promise<unknown>>();
@@ -183,6 +184,8 @@ export const apiService = {
     return requestJson<PriceListSummary[]>(`/lists${qs}`);
   },
 
+  getListCatalog: () => requestJson<PriceListCatalogItem[]>('/lists/catalog'),
+
   getGlobalProducts: (
     search?: string,
     filters?: {
@@ -215,7 +218,7 @@ export const apiService = {
     if (params?.limit) sp.set('limit', String(params.limit));
     if (params?.offset !== undefined) sp.set('offset', String(params.offset));
     const qs = sp.toString() ? `?${sp.toString()}` : '';
-    return requestJson<{ list: PriceListSummary; items: ProductPriceRow[]; totalCount: number }>(
+    return requestJson<{ list: PriceListSummary; items: ProductPriceRow[]; hasMore: boolean }>(
       `/lists/${encodeURIComponent(listId)}/products${qs}`
     );
   },

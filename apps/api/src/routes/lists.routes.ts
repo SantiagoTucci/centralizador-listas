@@ -7,6 +7,7 @@ import {
   completeListImportHandler,
   failListImportHandler,
   fetchGoogleDrivePreviewHandler,
+  getListCatalogHandler,
   getListByIdHandler,
   getListProductsHandler,
   getListsHandler,
@@ -22,6 +23,7 @@ export const listsRoutes = new Hono<{ Bindings: Env }>();
 
 // Consulta pública
 listsRoutes.get('/parsers', getParsersHandler);
+listsRoutes.get('/catalog', getListCatalogHandler);
 listsRoutes.get('/', getListsHandler);
 listsRoutes.get('/:id', getListByIdHandler);
 listsRoutes.get('/:id/products', getListProductsHandler);

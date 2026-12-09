@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Loader2, PackageSearch } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiService } from '../services/api';
-import type { PriceListSummary } from '../types';
+import type { PriceListCatalogItem } from '../types';
 
 export function ListsPage() {
-  const [lists, setLists] = useState<PriceListSummary[]>([]);
+  const [lists, setLists] = useState<PriceListCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -17,7 +17,7 @@ export function ListsPage() {
       try {
         setLoading(true);
         setError(null);
-        const result = await apiService.getLists();
+        const result = await apiService.getListCatalog();
         if (active) setLists(result);
       } catch (err) {
         if (active) {

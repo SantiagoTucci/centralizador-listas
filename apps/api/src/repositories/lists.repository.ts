@@ -4,6 +4,7 @@ import type {
   ImportStatus,
   PaginatedResult,
   ParsedProductItem,
+  PriceListCatalogItem,
   PriceListSummary,
   ProductPriceRow,
   SourceType,
@@ -44,7 +45,6 @@ interface ProductJoinedRow {
   currency: string;
   unit: string | null;
   row_number: number | null;
-  total_count?: number;
 }
 
 interface GlobalProductJoinedRow extends ProductJoinedRow {
@@ -131,6 +131,28 @@ export class ListsRepository {
     return (res.results ?? []).map(mapPriceList);
   }
 
+  async findCatalog(): Promise<PriceListCatalogItem[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT pl.id, s.name AS supplier_name, pl.name, pl.item_count
+         FROM price_lists pl
+         INNER JOIN suppliers s ON s.id = pl.supplier_id`
+      )
+      .all<{
+        id: string;
+        supplier_name: string;
+        name: string;
+        item_count: number;
+      }>();
+
+    return (res.results ?? []).map((row) => ({
+      id: row.id,
+      supplierName: row.supplier_name,
+      name: row.name,
+      itemCount: Number(row.item_count ?? 0),
+    }));
+  }
+
   async findById(id: string): Promise<(PriceListSummary & { r2ObjectKey: string | null }) | null> {
     const row = await this.db
       .prepare(
@@ -208,11 +230,12 @@ export class ListsRepository {
     return id;
   }
 
-  async updateName(id: string, name: string): Promise<void> {
-    await this.db
-      .prepare('UPDATE price_lists SET name = ? WHERE id = ?')
-      .bind(name, id)
+  async updateName(id: string, name: string): Promise<boolean> {
+    const result = await this.db
+      .prepare('UPDATE price_lists SET name = ? WHERE id = ? AND name <> ?')
+      .bind(name, id, name)
       .run();
+    return (result.meta?.changes ?? 0) > 0;
   }
 
   async markImportError(listId: string, errorMessage: string): Promise<void> {
@@ -258,6 +281,7 @@ export class ListsRepository {
         .prepare(
           `UPDATE price_lists
            SET pending_import_id = ?,
+               pending_item_count = 0,
                last_import_status = 'pending',
                last_import_error = NULL
            WHERE id = ?`
@@ -345,7 +369,20 @@ export class ListsRepository {
       );
     }
 
-    await this.db.batch(statements);
+    statements.push(
+      this.db
+        .prepare(
+          `UPDATE price_lists
+           SET pending_item_count = pending_item_count + ?
+           WHERE id = ? AND pending_import_id = ?`
+        )
+        .bind(items.length, listId, importId)
+    );
+
+    const results = await this.db.batch(statements);
+    if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+      throw new Error('El lote de importación dejó de estar activo para esta lista.');
+    }
   }
 
   async completeListImport(params: {
@@ -359,15 +396,15 @@ export class ListsRepository {
     driveFileId?: string | null;
     r2ObjectKey?: string | null;
   }): Promise<void> {
-    const active = await this.db
+    const pending = await this.db
       .prepare(
-        `SELECT COUNT(*) AS item_count
-         FROM price_items
-         WHERE list_id = ? AND import_id = ?`
+        `SELECT pending_item_count
+         FROM price_lists
+         WHERE id = ? AND pending_import_id = ?`
       )
       .bind(params.listId, params.importId)
-      .first<{ item_count: number }>();
-    if (Number(active?.item_count ?? 0) !== params.itemCount) {
+      .first<{ pending_item_count: number }>();
+    if (Number(pending?.pending_item_count ?? 0) !== params.itemCount) {
       throw new Error('La cantidad de productos recibidos no coincide con la importación.');
     }
 
@@ -402,6 +439,7 @@ export class ListsRepository {
                r2_object_key = ?,
                active_import_id = ?,
                pending_import_id = NULL,
+               pending_item_count = 0,
                imported_at = ?,
                item_count = ?,
                last_import_status = 'success',
@@ -483,6 +521,7 @@ export class ListsRepository {
         .prepare(
           `UPDATE price_lists
            SET pending_import_id = NULL,
+               pending_item_count = 0,
                last_import_status = 'error',
                last_import_error = ?
            WHERE id = ? AND pending_import_id = ?`
@@ -555,7 +594,7 @@ export class ListsRepository {
     sortDir?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
-  }): Promise<{ items: ProductPriceRow[]; totalCount: number }> {
+  }): Promise<{ items: ProductPriceRow[]; hasMore: boolean }> {
     const dir = params.sortDir === 'desc' ? 'DESC' : 'ASC';
     const limit = Math.min(
       Math.max(1, params.limit ?? MAX_PRODUCT_PAGE_SIZE),
@@ -603,8 +642,7 @@ export class ListsRepository {
         pi.price_date,
         pi.currency,
         pi.unit,
-        pi.row_number,
-        COUNT(*) OVER() AS total_count
+        pi.row_number
       FROM price_items pi
       INNER JOIN products p ON p.id = pi.product_id
       INNER JOIN price_lists pl ON pl.id = pi.list_id
@@ -613,12 +651,14 @@ export class ListsRepository {
       LIMIT ? OFFSET ?
     `;
 
-    values.push(limit, offset);
+    values.push(limit + 1, offset);
     const res = await this.db.prepare(sql).bind(...values).all<ProductJoinedRow>();
     const rows = res.results ?? [];
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
 
     return {
-      items: rows.map((r) => ({
+      items: pageRows.map((r) => ({
         id: r.id,
         productId: r.product_id,
         listId: r.list_id,
@@ -631,7 +671,7 @@ export class ListsRepository {
         unit: r.unit,
         rowNumber: r.row_number,
       })),
-      totalCount: Number(rows[0]?.total_count ?? 0),
+      hasMore,
     };
   }
 
@@ -665,15 +705,6 @@ export class ListsRepository {
       values.push(params.dateTo);
     }
     const sortDir = params.sortDir === 'asc' ? 'ASC' : 'DESC';
-    const countSql = `
-      SELECT COUNT(*) AS total_count
-      FROM price_items pi
-      INNER JOIN products p ON p.id = pi.product_id
-      INNER JOIN price_lists pl ON pl.id = pi.list_id
-      INNER JOIN suppliers s ON s.id = pl.supplier_id
-      WHERE ${where.join(' AND ')}
-    `;
-
     const sql = `
       SELECT
         pi.id,
@@ -697,17 +728,16 @@ export class ListsRepository {
       ORDER BY pi.price_date ${sortDir}, p.name COLLATE NOCASE ASC, pl.name COLLATE NOCASE ASC, pi.id ASC
       LIMIT ? OFFSET ?
     `;
-    const [countResult, pageResult] = await this.db.batch([
-      this.db.prepare(countSql).bind(...values),
-      this.db.prepare(sql).bind(...values, safeLimit, safeOffset),
-    ]);
-    const totalCount = Number(
-      (countResult.results?.[0] as { total_count?: number } | undefined)?.total_count ?? 0
-    );
-    const rows = (pageResult.results ?? []) as GlobalProductJoinedRow[];
+    const pageResult = await this.db
+      .prepare(sql)
+      .bind(...values, safeLimit + 1, safeOffset)
+      .all<GlobalProductJoinedRow>();
+    const rows = pageResult.results ?? [];
+    const hasMore = rows.length > safeLimit;
+    const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
 
     return {
-      items: rows.map((r) => ({
+      items: pageRows.map((r) => ({
         id: r.id,
         productId: r.product_id,
         listId: r.list_id,
@@ -722,7 +752,7 @@ export class ListsRepository {
         listName: r.list_name,
         supplierName: r.supplier_name,
       })),
-      totalCount,
+      hasMore,
     };
   }
 

@@ -44,6 +44,11 @@ export async function getListsHandler(c: Context<{ Bindings: Env }>) {
   return jsonOk(c, lists);
 }
 
+export async function getListCatalogHandler(c: Context<{ Bindings: Env }>) {
+  const repo = new ListsRepository(c.env.DB);
+  return jsonOk(c, await repo.findCatalog());
+}
+
 export async function getListByIdHandler(c: Context<{ Bindings: Env }>) {
   const id = c.req.param('id');
   if (!id) {
@@ -82,12 +87,11 @@ export async function updateListNameHandler(c: Context<{ Bindings: Env }>) {
     return jsonError(c, 'La lista de precios solicitada no existe.', 404);
   }
 
-  await repo.updateName(id, parsed.data.name);
-  const updated = await repo.findById(id);
-  if (!updated) {
+  const updated = await repo.updateName(id, parsed.data.name);
+  if (!updated && existing.name !== parsed.data.name) {
     return jsonError(c, 'La lista de precios solicitada no existe.', 404);
   }
-  return jsonOk(c, updated);
+  return jsonOk(c, { ...existing, name: parsed.data.name });
 }
 
 export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
@@ -138,7 +142,7 @@ export async function getListProductsHandler(c: Context<{ Bindings: Env }>) {
   return jsonOk(c, {
     list,
     items: items.items,
-    totalCount: items.totalCount,
+    hasMore: items.hasMore,
   });
 }
 

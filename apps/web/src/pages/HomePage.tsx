@@ -10,7 +10,7 @@ const PAGE_SIZE = MAX_PRODUCT_PAGE_SIZE;
 
 export function HomePage() {
   const [products, setProducts] = useState<GlobalProductPriceRow[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -28,9 +28,9 @@ export function HomePage() {
         });
         if (active) {
           setProducts(result.items);
-          setTotalCount(result.totalCount);
-          if (page > 0 && page * PAGE_SIZE >= result.totalCount) {
-            setPage(Math.max(0, Math.ceil(result.totalCount / PAGE_SIZE) - 1));
+          setHasMore(result.hasMore);
+          if (page > 0 && result.items.length === 0) {
+            setPage((current) => Math.max(0, current - 1));
           }
         }
       } catch (err) {
@@ -60,7 +60,6 @@ export function HomePage() {
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Consultá los artículos vigentes de todas las listas cargadas.
-            {!loading && ` ${totalCount.toLocaleString('es-AR')} productos.`}
           </p>
         </div>
 
@@ -171,13 +170,12 @@ export function HomePage() {
               </tbody>
             </table>
           </div>
-          {totalCount > PAGE_SIZE && (
+          {(page > 0 || hasMore) && (
             <div className="flex items-center justify-between gap-3 border-t border-blue-100 px-5 py-3 text-sm text-slate-600">
               <span>
                 Mostrando {page * PAGE_SIZE + 1}–
-                {(page * PAGE_SIZE + products.length).toLocaleString('es-AR')} de{' '}
-                {totalCount.toLocaleString('es-AR')} productos · Página {page + 1} de{' '}
-                {Math.ceil(totalCount / PAGE_SIZE)}
+                {(page * PAGE_SIZE + products.length).toLocaleString('es-AR')} productos · Página{' '}
+                {page + 1}
               </span>
               <div className="flex gap-2">
                 <button
@@ -191,7 +189,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setPage((current) => current + 1)}
-                  disabled={(page + 1) * PAGE_SIZE >= totalCount || loading}
+                  disabled={!hasMore || loading}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-blue-950 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Siguiente

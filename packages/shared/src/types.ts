@@ -42,9 +42,16 @@ export interface PriceListSummary {
   createdAt: string;
 }
 
+export interface PriceListCatalogItem {
+  id: string;
+  supplierName: string;
+  name: string;
+  itemCount: number;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
-  totalCount: number;
+  hasMore: boolean;
 }
 
 export interface ProductPriceRow {
