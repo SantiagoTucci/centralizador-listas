@@ -205,7 +205,7 @@ export function ListDetailPage() {
                         ? '—'
                         : formatPrice(item.normalPrice, item.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3 text-right text-[15px] font-bold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-2 py-3 text-right text-[15px] font-bold tabular-nums text-emerald-700">
                       {formatPrice(item.price, item.currency)}
                     </td>
                   </tr>

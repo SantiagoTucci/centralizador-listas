@@ -163,7 +163,7 @@ export function HomePage() {
                         ? '—'
                         : formatPrice(product.normalPrice, product.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-[15px] font-bold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-[15px] font-bold tabular-nums text-emerald-700">
                       {formatPrice(product.price, product.currency)}
                     </td>
                   </tr>

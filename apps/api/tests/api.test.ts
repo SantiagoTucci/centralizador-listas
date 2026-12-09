@@ -11,6 +11,33 @@ function createMockEnv(adminToken = 'secreto-test'): Env {
 }
 
 describe('Seguridad y rutas básicas de Ferresur API', () => {
+  for (const origin of [
+    'https://ferresur-web.pages.dev',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]) {
+    it(`permite el preflight PATCH desde ${origin}`, async () => {
+      const res = await app.request(
+        '/api/lists/list-1',
+        {
+          method: 'OPTIONS',
+          headers: {
+            Origin: origin,
+            'Access-Control-Request-Method': 'PATCH',
+            'Access-Control-Request-Headers': 'content-type,x-admin-token',
+          },
+        },
+        createMockEnv()
+      );
+
+      expect(res.status).toBe(204);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('PATCH');
+      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('OPTIONS');
+      expect(res.headers.get('Access-Control-Allow-Headers')).toContain('X-Admin-Token');
+    });
+  }
+
   it('responde correctamente en GET /api/health', async () => {
     const res = await app.request('/api/health', {}, createMockEnv());
     expect(res.status).toBe(200);
@@ -78,6 +105,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
+          Origin: 'https://ferresur-web.pages.dev',
           'X-Admin-Token': 'secreto-test',
         },
         body: JSON.stringify({ name: 'Lista nueva' }),
@@ -86,6 +114,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     );
 
     expect(res.status).toBe(200);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://ferresur-web.pages.dev');
     const body = (await res.json()) as { ok: boolean; data: { name: string } };
     expect(body.data.name).toBe('Lista nueva');
 

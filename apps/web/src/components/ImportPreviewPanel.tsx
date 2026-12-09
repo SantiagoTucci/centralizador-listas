@@ -254,7 +254,7 @@ export function ImportPreviewPanel({
                         ? '—'
                         : formatPrice(item.normalPrice, item.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-3.5 py-2 text-right text-[15px] font-bold tabular-nums text-orange-700">
+                    <td className="whitespace-nowrap px-3.5 py-2 text-right text-[15px] font-bold tabular-nums text-emerald-700">
                       {formatPrice(item.price, item.currency)}
                     </td>
                     <td className="whitespace-nowrap px-3.5 py-2 text-slate-600">

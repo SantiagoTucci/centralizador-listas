@@ -7,12 +7,17 @@ import { suppliersRoutes } from './routes/suppliers.routes';
 import { jsonError, jsonOk } from './utils/httpResponse';
 
 const app = new Hono<{ Bindings: Env }>();
+const allowedOrigins = [
+  'https://ferresur-web.pages.dev',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
 
 app.use(
   '/api/*',
   cors({
-    origin: '*',
-    allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    origin: allowedOrigins,
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],
     exposeHeaders: ['X-Drive-File-Id', 'X-Drive-Canonical-Url'],
   })
