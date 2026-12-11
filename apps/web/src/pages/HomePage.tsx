@@ -163,8 +163,8 @@ export function HomePage() {
                   <th className="w-[12%] px-2 py-3.5">Código</th>
                   <th className="w-[36%] px-2 py-3.5">Producto / Descripción</th>
                   <th className="w-[18%] px-2 py-3.5">Lista</th>
-                  <th className="w-[17%] px-2 py-3.5 text-right">Costo</th>
-                  <th className="w-[17%] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
+                  <th className="w-[100px] px-2 py-3.5 text-right">Costo</th>
+                  <th className="w-[120px] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
                     Precio final
                   </th>
                 </tr>
@@ -191,12 +191,12 @@ export function HomePage() {
                         <span className="truncate">{product.listName}</span>
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-sm font-medium tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-xs font-normal tabular-nums text-slate-500">
                       {product.normalPrice === null
                         ? '—'
                         : formatPrice(product.normalPrice, product.currency)}
                     </td>
-                    <td className="whitespace-nowrap bg-emerald-50/80 px-2 py-3.5 text-right text-base font-bold tabular-nums text-emerald-800">
+                    <td className="whitespace-nowrap bg-emerald-50/80 px-2 py-3.5 text-right text-base font-bold tabular-nums text-emerald-700">
                       {formatPrice(product.price, product.currency)}
                     </td>
                   </tr>
