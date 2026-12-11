@@ -52,6 +52,11 @@ interface GlobalProductJoinedRow extends ProductJoinedRow {
   supplier_name: string;
 }
 
+type GlobalProductQueryRow = Omit<GlobalProductJoinedRow, 'id'> & {
+  id: string | null;
+  total_count: number;
+};
+
 function mapPriceList(row: PriceListJoinedRow): PriceListSummary {
   let parsedConfig: CustomColumnMapping | null = null;
   if (row.parser_config_json) {
@@ -706,38 +711,64 @@ export class ListsRepository {
     }
     const sortDir = params.sortDir === 'asc' ? 'ASC' : 'DESC';
     const sql = `
+      WITH matching_products AS (
+        SELECT
+          pi.id,
+          p.id AS product_id,
+          pi.list_id,
+          p.code,
+          p.name,
+          pi.price,
+          pi.normal_price,
+          pi.price_date,
+          pi.currency,
+          pi.unit,
+          pi.row_number,
+          pl.name AS list_name,
+          s.name AS supplier_name
+        FROM price_items pi
+        INNER JOIN products p ON p.id = pi.product_id
+        INNER JOIN price_lists pl ON pl.id = pi.list_id
+        INNER JOIN suppliers s ON s.id = pl.supplier_id
+        WHERE ${where.join(' AND ')}
+      ),
+      page AS (
+        SELECT *
+        FROM matching_products
+        ORDER BY price_date ${sortDir}, name COLLATE NOCASE ASC, list_name COLLATE NOCASE ASC, id ASC
+        LIMIT ? OFFSET ?
+      )
       SELECT
-        pi.id,
-        p.id AS product_id,
-        pi.list_id,
-        p.code,
-        p.name,
-        pi.price,
-        pi.normal_price,
-        pi.price_date,
-        pi.currency,
-        pi.unit,
-        pi.row_number,
-        pl.name AS list_name,
-        s.name AS supplier_name
-      FROM price_items pi
-      INNER JOIN products p ON p.id = pi.product_id
-      INNER JOIN price_lists pl ON pl.id = pi.list_id
-      INNER JOIN suppliers s ON s.id = pl.supplier_id
-      WHERE ${where.join(' AND ')}
-      ORDER BY pi.price_date ${sortDir}, p.name COLLATE NOCASE ASC, pl.name COLLATE NOCASE ASC, pi.id ASC
-      LIMIT ? OFFSET ?
+        page.id,
+        page.product_id,
+        page.list_id,
+        page.code,
+        page.name,
+        page.price,
+        page.normal_price,
+        page.price_date,
+        page.currency,
+        page.unit,
+        page.row_number,
+        page.list_name,
+        page.supplier_name,
+        totals.total_count
+      FROM (SELECT COUNT(*) AS total_count FROM matching_products) totals
+      LEFT JOIN page ON 1 = 1
+      ORDER BY page.price_date ${sortDir}, page.name COLLATE NOCASE ASC, page.list_name COLLATE NOCASE ASC, page.id ASC
     `;
     const pageResult = await this.db
       .prepare(sql)
       .bind(...values, safeLimit + 1, safeOffset)
-      .all<GlobalProductJoinedRow>();
+      .all<GlobalProductQueryRow>();
     const rows = pageResult.results ?? [];
-    const hasMore = rows.length > safeLimit;
-    const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
+    const totalCount = Number(rows[0]?.total_count ?? 0);
+    const pageRows = rows.filter((row): row is GlobalProductQueryRow & { id: string } => row.id !== null);
+    const visibleRows = pageRows.slice(0, safeLimit);
+    const hasMore = safeOffset + visibleRows.length < totalCount;
 
     return {
-      items: pageRows.map((r) => ({
+      items: visibleRows.map((r) => ({
         id: r.id,
         productId: r.product_id,
         listId: r.list_id,
@@ -753,6 +784,7 @@ export class ListsRepository {
         supplierName: r.supplier_name,
       })),
       hasMore,
+      totalCount,
     };
   }
 

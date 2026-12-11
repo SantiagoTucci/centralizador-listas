@@ -52,6 +52,7 @@ export interface PriceListCatalogItem {
 export interface PaginatedResult<T> {
   items: T[];
   hasMore: boolean;
+  totalCount: number;
 }
 
 export interface ProductPriceRow {

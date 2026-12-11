@@ -37,7 +37,7 @@ Todas las respuestas siguen un contrato JSON consistente:
 - **`DELETE /api/lists/:id`** *(Protegido)* — Elimina la lista, sus productos/precios en D1 y su respaldo en R2.
 
 ### 4. Productos
-- **`GET /api/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&limit=100&offset=0&sortDir=asc|desc`** — Consulta paginada de productos de todas las listas por fecha del precio. Busca por nombre, código, lista o proveedor; `limit` tiene máximo 1.000 y la respuesta incluye `{ items, totalCount }`. Cada producto incluye precio normal, precio final (`price`), `priceDate`, `listName` y `supplierName`.
+- **`GET /api/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&limit=100&offset=0&sortDir=asc|desc`** — Consulta paginada de productos de todas las listas por fecha del precio. Busca por nombre, código, lista o proveedor; `limit` tiene máximo 1.000 y la respuesta incluye `{ items, hasMore, totalCount }`, calculados en una sola consulta. Cada producto incluye precio normal, precio final (`price`), `priceDate`, `listName` y `supplierName`.
 - **`GET /api/products/:id`** — Detalle individual de un producto con su precio y moneda.
 
 Los ítems incluyen `normalPrice` (puede ser `null` si una celda explícita no se pudo calcular), `price` como precio final redondeado a dos decimales y `priceDate` en formato ISO `AAAA-MM-DD`. Si no hay fecha en la fila, se asigna la fecha de importación.

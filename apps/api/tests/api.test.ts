@@ -177,7 +177,9 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
             statement.values = values;
             return statement;
           },
-          all: async () => ({ results: products }),
+          all: async () => ({
+            results: products.map((product) => ({ ...product, total_count: 41 })),
+          }),
         };
         preparedStatements.push(statement);
         return statement;
@@ -212,7 +214,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(preparedStatements[0].sql).toContain('INNER JOIN price_lists pl ON pl.id = pi.list_id');
     expect(preparedStatements[0].sql).toContain('INNER JOIN suppliers s ON s.id = pl.supplier_id');
     expect(preparedStatements[0].sql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
-    expect(preparedStatements[0].sql).not.toContain('COUNT(');
+    expect(preparedStatements[0].sql).toContain('COUNT(*) AS total_count');
     expect(preparedStatements[0].values).toEqual([
       '%clavo%',
       '%clavo%',
@@ -234,10 +236,12 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
           priceDate: string;
         }>;
         hasMore: boolean;
+        totalCount: number;
       };
     };
     expect(body.ok).toBe(true);
     expect(body.data.hasMore).toBe(true);
+    expect(body.data.totalCount).toBe(41);
     expect(body.data.items).toHaveLength(30);
     expect(body.data.items[0]).toMatchObject({
       listName: 'Lista diciembre',

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
 import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -12,23 +13,39 @@ export function HomePage() {
   const [products, setProducts] = useState<GlobalProductPriceRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [search, setSearch] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const [totalProducts, setTotalProducts] = useState(0);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    debounceTimer.current = setTimeout(() => {
+      debounceTimer.current = null;
+      setPage(0);
+      setSubmittedSearch(search.trim());
+    }, 400);
+
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
+  }, [search]);
 
   useEffect(() => {
     let active = true;
-    const timer = setTimeout(async () => {
+    const loadProducts = async () => {
       try {
         setLoading(true);
         setError(null);
-        const result = await apiService.getGlobalProducts(search, {
+        const result = await apiService.getGlobalProducts(submittedSearch, {
           limit: PAGE_SIZE,
           offset: page * PAGE_SIZE,
         });
         if (active) {
           setProducts(result.items);
           setHasMore(result.hasMore);
+          setTotalProducts(result.totalCount);
           if (page > 0 && result.items.length === 0) {
             setPage((current) => Math.max(0, current - 1));
           }
@@ -40,15 +57,22 @@ export function HomePage() {
       } finally {
         if (active) setLoading(false);
       }
-    }, 250);
+    };
+    void loadProducts();
 
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [search, page]);
+  }, [submittedSearch, page]);
 
-  const hasSearch = Boolean(search.trim());
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    setPage(0);
+    setSubmittedSearch(search.trim());
+  };
+
+  const hasSearch = Boolean(submittedSearch);
   const hasFilters = hasSearch;
 
   return (
@@ -59,11 +83,13 @@ export function HomePage() {
             Productos y precios disponibles
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Consultá los artículos vigentes de todas las listas cargadas.
+            {loading
+              ? 'Cargando productos...'
+              : `${totalProducts.toLocaleString('es-AR')} productos${hasSearch ? ' encontrados' : ' disponibles'}`}
           </p>
         </div>
 
-        <div className="flex w-full gap-2 sm:w-auto">
+        <form onSubmit={submitSearch} className="flex w-full gap-2 sm:w-auto">
           <div className="relative w-full sm:w-80">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -71,14 +97,20 @@ export function HomePage() {
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
-                setPage(0);
               }}
               placeholder="Buscar producto, código o lista..."
               aria-label="Buscar productos por nombre, código o lista"
               className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-800 focus:ring-2 focus:ring-blue-950/10"
             />
           </div>
-        </div>
+          <button
+            type="submit"
+            aria-label="Buscar productos"
+            className="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-950 px-3 text-white shadow-sm transition hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-950/20"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+        </form>
       </div>
 
       {error && (
@@ -100,7 +132,7 @@ export function HomePage() {
           </div>
         </div>
       ) : products.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-8 py-14 text-center">
           <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-400" />
           <h2 className="mt-3 text-base font-semibold text-slate-900">
             {hasFilters
@@ -125,14 +157,16 @@ export function HomePage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
+            <table className="w-full min-w-[680px] table-fixed border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
                   <th className="w-[12%] px-2 py-3.5">Código</th>
                   <th className="w-[36%] px-2 py-3.5">Producto / Descripción</th>
                   <th className="w-[18%] px-2 py-3.5">Lista</th>
                   <th className="w-[17%] px-2 py-3.5 text-right">Costo</th>
-                  <th className="w-[17%] px-2 py-3.5 text-right">Precio final</th>
+                  <th className="w-[17%] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
+                    Precio final
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -157,12 +191,12 @@ export function HomePage() {
                         <span className="truncate">{product.listName}</span>
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-[15px] font-semibold tabular-nums text-slate-700">
+                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-sm font-medium tabular-nums text-slate-700">
                       {product.normalPrice === null
                         ? '—'
                         : formatPrice(product.normalPrice, product.currency)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-3.5 text-right text-[15px] font-bold tabular-nums text-emerald-700">
+                    <td className="whitespace-nowrap bg-emerald-50/80 px-2 py-3.5 text-right text-base font-bold tabular-nums text-emerald-800">
                       {formatPrice(product.price, product.currency)}
                     </td>
                   </tr>
