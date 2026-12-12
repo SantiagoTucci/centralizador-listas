@@ -175,7 +175,21 @@ export function HomePage() {
                   <tr key={product.id} className="transition hover:bg-slate-50/80">
                     <td className="px-2 py-3.5 font-mono text-xs text-slate-600">
                       <span className="block truncate" title={product.code || undefined}>
-                        {product.code || '—'}
+                        {product.code
+                          ? getHighlightedSegments(product.code, submittedSearch).map(
+                              (segment, index) =>
+                                segment.highlighted ? (
+                                  <mark
+                                    key={index}
+                                    className="rounded-sm bg-amber-100 font-semibold text-slate-950"
+                                  >
+                                    {segment.text}
+                                  </mark>
+                                ) : (
+                                  <span key={index}>{segment.text}</span>
+                                )
+                            )
+                          : '—'}
                       </span>
                     </td>
                     <td className="px-2 py-3.5 font-medium text-slate-900">

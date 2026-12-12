@@ -17,6 +17,16 @@ describe('resaltado de términos de búsqueda', () => {
     ]);
   });
 
+  it('resalta coincidencias dentro de códigos aunque tengan separadores', () => {
+    const segments = getHighlightedSegments('CL-001-PVC', '001 pvc');
+    expect(segments).toEqual([
+      { text: 'CL-', highlighted: false },
+      { text: '001', highlighted: true },
+      { text: '-', highlighted: false },
+      { text: 'PVC', highlighted: true },
+    ]);
+  });
+
   it('resalta fracciones equivalentes y términos repetidos', () => {
     const segments = getHighlightedSegments('Caño 1/2 para CAÑOS', 'media cano');
     expect(segments.filter((segment) => segment.highlighted).map((segment) => segment.text)).toEqual(
