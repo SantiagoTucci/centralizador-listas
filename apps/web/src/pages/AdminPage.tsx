@@ -26,6 +26,7 @@ import type {
   Supplier,
 } from '../types';
 import { formatDateTime } from '../utils/formatters';
+import { getListFreshness } from '../utils/listFreshness';
 
 export function AdminPage() {
   // Estado de autenticación administrativa
@@ -883,7 +884,10 @@ export function AdminPage() {
                     <td className="px-5 py-3.5 tabular-nums text-slate-700">
                       {list.itemCount.toLocaleString('es-AR')}
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                    <td
+                      className={`px-5 py-3.5 text-xs ${getListFreshness(list.importedAt).className}`}
+                      title={getListFreshness(list.importedAt).label}
+                    >
                       {formatDateTime(list.importedAt)}
                     </td>
                     <td className="px-5 py-3.5">

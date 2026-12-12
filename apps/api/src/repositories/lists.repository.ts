@@ -140,7 +140,7 @@ export class ListsRepository {
   async findCatalog(): Promise<PriceListCatalogItem[]> {
     const res = await this.db
       .prepare(
-        `SELECT pl.id, s.name AS supplier_name, pl.name, pl.item_count
+        `SELECT pl.id, s.name AS supplier_name, pl.name, pl.item_count, pl.imported_at
          FROM price_lists pl
          INNER JOIN suppliers s ON s.id = pl.supplier_id`
       )
@@ -149,6 +149,7 @@ export class ListsRepository {
         supplier_name: string;
         name: string;
         item_count: number;
+        imported_at: string | null;
       }>();
 
     return (res.results ?? []).map((row) => ({
@@ -156,6 +157,7 @@ export class ListsRepository {
       supplierName: row.supplier_name,
       name: row.name,
       itemCount: Number(row.item_count ?? 0),
+      importedAt: row.imported_at,
     }));
   }
 

@@ -17,9 +17,6 @@ export function Navbar() {
           </div>
           <div>
             <span className="text-base font-semibold tracking-tight text-orange-700">Ferresur</span>
-            <span className="ml-2 hidden rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600 sm:inline-block">
-              Listas de Precios
-            </span>
           </div>
         </Link>
 

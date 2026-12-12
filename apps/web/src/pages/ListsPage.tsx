@@ -3,6 +3,8 @@ import { ArrowRight, Loader2, PackageSearch } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiService } from '../services/api';
 import type { PriceListCatalogItem } from '../types';
+import { formatDateTime } from '../utils/formatters';
+import { getListFreshness } from '../utils/listFreshness';
 
 export function ListsPage() {
   const [lists, setLists] = useState<PriceListCatalogItem[]>([]);
@@ -101,6 +103,12 @@ export function ListsPage() {
                   </h2>
                   <p className="mt-2 text-sm text-slate-600">
                     {list.itemCount.toLocaleString('es-AR')} productos
+                  </p>
+                  <p
+                    className={`mt-1 text-xs ${getListFreshness(list.importedAt).className}`}
+                    title={getListFreshness(list.importedAt).label}
+                  >
+                    Actualizada: {formatDateTime(list.importedAt)}
                   </p>
                 </div>
                 <ArrowRight className="h-5 w-5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-800" />

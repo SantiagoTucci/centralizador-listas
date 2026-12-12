@@ -23,6 +23,7 @@ Todas las respuestas siguen un contrato JSON consistente:
 
 ### 3. Listas de Precios
 - **`GET /api/lists?q=<búsqueda>`** — Devuelve metadatos livianos de las listas (proveedor, cantidad de productos, última fecha de precio y estado); no incluye filas de productos.
+- **`GET /api/lists/catalog`** — Devuelve el catálogo público liviano con proveedor, nombre, cantidad de productos y fecha de importación (`importedAt`).
 - **`GET /api/lists/parsers`** — Lista los parsers modulares disponibles en el registro central.
 - **`GET /api/lists/:id`** — Obtiene los metadatos completos de una lista.
 - **`GET /api/lists/:id/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&sortBy=name|price|date|row&sortDir=asc|desc&limit=200&offset=0`** — Devuelve una página de hasta 500 productos vigentes (por defecto 200), solo con las columnas necesarias, más `totalCount` para paginar.

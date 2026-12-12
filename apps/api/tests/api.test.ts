@@ -306,6 +306,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
                 supplier_name: 'Ferretería Central',
                 name: 'Lista enero',
                 item_count: 24,
+                imported_at: '2025-01-15T00:00:00.000Z',
               },
             ],
           }),
@@ -319,17 +320,25 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
 
     expect(res.status).toBe(200);
     expect(preparedSql).toContain('pl.item_count');
+    expect(preparedSql).toContain('pl.imported_at');
     expect(preparedSql).not.toContain('parser_config_json');
     expect(preparedSql).not.toContain('price_items');
     const body = (await res.json()) as {
       ok: boolean;
-      data: Array<{ id: string; supplierName: string; name: string; itemCount: number }>;
+      data: Array<{
+        id: string;
+        supplierName: string;
+        name: string;
+        itemCount: number;
+        importedAt: string;
+      }>;
     };
     expect(body.data[0]).toEqual({
       id: 'list-1',
       supplierName: 'Ferretería Central',
       name: 'Lista enero',
       itemCount: 24,
+      importedAt: '2025-01-15T00:00:00.000Z',
     });
   });
 

@@ -47,6 +47,7 @@ export interface PriceListCatalogItem {
   supplierName: string;
   name: string;
   itemCount: number;
+  importedAt: string | null;
 }
 
 export interface PaginatedResult<T> {
