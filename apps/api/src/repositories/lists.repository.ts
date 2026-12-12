@@ -10,6 +10,7 @@ import type {
   SourceType,
 } from '@ferresur/shared';
 import { MAX_IMPORT_BATCH_SIZE, MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
+import { buildProductSearchQuery } from '../search/productSearch';
 
 const PRODUCT_INSERT_CHUNK_SIZE = 18;
 const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
@@ -693,14 +694,15 @@ export class ListsRepository {
     const safeLimit = Math.min(Math.max(1, limit), MAX_PRODUCT_PAGE_SIZE);
     const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
     const where = ["pi.import_id = COALESCE(pl.active_import_id, 'legacy')"];
+    const searchQuery = params.search?.trim()
+      ? buildProductSearchQuery(params.search)
+      : null;
+    if (params.search?.trim() && !searchQuery) where.push('0');
+    const searchJoin = searchQuery
+      ? 'INNER JOIN product_search ps ON ps.product_id = p.id AND product_search MATCH ?'
+      : '';
     const values: (string | number)[] = [];
-    if (params.search?.trim()) {
-      where.push(`(
-        p.name LIKE ? OR COALESCE(p.code, '') LIKE ? OR pl.name LIKE ? OR s.name LIKE ?
-      )`);
-      const q = `%${params.search.trim()}%`;
-      values.push(q, q, q, q);
-    }
+    if (searchQuery) values.push(searchQuery);
     if (params.dateFrom) {
       where.push('pi.price_date >= ?');
       values.push(params.dateFrom);
@@ -728,6 +730,7 @@ export class ListsRepository {
           s.name AS supplier_name
         FROM price_items pi
         INNER JOIN products p ON p.id = pi.product_id
+        ${searchJoin}
         INNER JOIN price_lists pl ON pl.id = pi.list_id
         INNER JOIN suppliers s ON s.id = pl.supplier_id
         WHERE ${where.join(' AND ')}

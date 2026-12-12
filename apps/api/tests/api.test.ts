@@ -216,10 +216,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(preparedStatements[0].sql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
     expect(preparedStatements[0].sql).toContain('COUNT(*) AS total_count');
     expect(preparedStatements[0].values).toEqual([
-      '%clavo%',
-      '%clavo%',
-      '%clavo%',
-      '%clavo%',
+      '("clavo"* OR "punta"*)',
       '2025-01-01',
       '2025-01-31',
       31,
@@ -339,6 +336,27 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
   it('rechaza filtros de fecha inválidos', async () => {
     const res = await app.request('/api/products?dateFrom=15-01-2025', {}, createMockEnv());
     expect(res.status).toBe(400);
+  });
+
+  it('no devuelve el catálogo completo si la búsqueda solo contiene símbolos', async () => {
+    let preparedSql = '';
+    const db = {
+      prepare: (sql: string) => {
+        preparedSql = sql;
+        return {
+          bind: () => ({
+            all: async () => ({ results: [] }),
+          }),
+        };
+      },
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request('/api/products?q=%20-%20', {}, env);
+
+    expect(res.status).toBe(200);
+    expect(preparedSql).toContain('AND 0');
   });
 
   it('filtra y pagina los productos vigentes de una lista por fecha', async () => {

@@ -37,7 +37,13 @@ Todas las respuestas siguen un contrato JSON consistente:
 - **`DELETE /api/lists/:id`** *(Protegido)* — Elimina la lista, sus productos/precios en D1 y su respaldo en R2.
 
 ### 4. Productos
-- **`GET /api/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&limit=100&offset=0&sortDir=asc|desc`** — Consulta paginada de productos de todas las listas por fecha del precio. Busca por nombre, código, lista o proveedor; `limit` tiene máximo 1.000 y la respuesta incluye `{ items, hasMore, totalCount }`, calculados en una sola consulta. Cada producto incluye precio normal, precio final (`price`), `priceDate`, `listName` y `supplierName`.
+- **`GET /api/products?q=<texto>&dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD&limit=100&offset=0&sortDir=asc|desc`** — Consulta paginada de productos de todas las listas por fecha del precio. Busca por nombre, código, lista o proveedor con FTS5, tolera tildes/medidas, orden libre de palabras, prefijos y sinónimos; `limit` tiene máximo 1.000 y la respuesta incluye `{ items, hasMore, totalCount }`, calculados en una sola consulta. Cada producto incluye precio normal, precio final (`price`), `priceDate`, `listName` y `supplierName`.
+
+#### Búsqueda de productos
+
+La búsqueda normaliza mayúsculas, tildes y signos de medida. Por ejemplo, `pvc 110 codo` encuentra `Codo 90° PVC 110mm`, y `torn` coincide por prefijo con `tornillos`. Cada palabra debe aparecer, pero puede coincidir con cualquiera de sus sinónimos: `canilla` también busca `grifo` y `llave`; `tarugo` busca `taco` y `fischer`; `media` equivale a `1/2`.
+
+Para sumar equivalencias, editar un grupo en `apps/api/src/search/synonyms.ts`. Los cambios no requieren migración; FTS5 se mantiene sincronizado automáticamente con los productos, los nombres de listas y los proveedores mediante triggers de D1.
 - **`GET /api/products/:id`** — Detalle individual de un producto con su precio y moneda.
 
 Los ítems incluyen `normalPrice` (puede ser `null` si una celda explícita no se pudo calcular), `price` como precio final redondeado a dos decimales y `priceDate` en formato ISO `AAAA-MM-DD`. Si no hay fecha en la fila, se asigna la fecha de importación.
