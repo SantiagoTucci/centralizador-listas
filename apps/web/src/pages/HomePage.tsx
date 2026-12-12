@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { apiService } from '../services/api';
 import type { GlobalProductPriceRow } from '../types';
 import { formatPrice } from '../utils/formatters';
+import { getHighlightedSegments } from '../utils/highlightSearch';
 
 const PAGE_SIZE = MAX_PRODUCT_PAGE_SIZE;
 
@@ -179,7 +180,18 @@ export function HomePage() {
                     </td>
                     <td className="px-2 py-3.5 font-medium text-slate-900">
                       <span className="block truncate" title={product.name}>
-                        {product.name}
+                        {getHighlightedSegments(product.name, submittedSearch).map((segment, index) =>
+                          segment.highlighted ? (
+                            <mark
+                              key={index}
+                              className="rounded-sm bg-amber-100 font-semibold text-slate-950"
+                            >
+                              {segment.text}
+                            </mark>
+                          ) : (
+                            <span key={index}>{segment.text}</span>
+                          )
+                        )}
                       </span>
                     </td>
                     <td className="px-2 py-3.5">
