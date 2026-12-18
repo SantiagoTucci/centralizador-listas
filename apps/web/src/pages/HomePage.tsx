@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
-import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react';
+import { ArrowRight, FileSpreadsheet, Plus, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { QuickCartPanel } from '../components/QuickCartPanel';
+import { useQuickCart } from '../hooks/useQuickCart';
 import { apiService } from '../services/api';
 import type { GlobalProductPriceRow } from '../types';
 import { formatPrice } from '../utils/formatters';
@@ -20,6 +22,9 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [cartNotice, setCartNotice] = useState('');
+  const cart = useQuickCart();
 
   useEffect(() => {
     debounceTimer.current = setTimeout(() => {
@@ -32,6 +37,13 @@ export function HomePage() {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
     };
   }, [search]);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    },
+    []
+  );
 
   useEffect(() => {
     let active = true;
@@ -75,9 +87,40 @@ export function HomePage() {
 
   const hasSearch = Boolean(submittedSearch);
   const hasFilters = hasSearch;
+  const addToCart = (product: GlobalProductPriceRow) => {
+    cart.addItem({
+      id: product.productId,
+      name: product.name,
+      price: product.price,
+      currency: product.currency,
+    });
+    setCartNotice(`Listo, se sumó: ${product.name}`);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setCartNotice(''), 2200);
+  };
 
   return (
     <main className="w-full px-4 py-8 sm:px-6 lg:px-10 2xl:px-14">
+      <QuickCartPanel
+        items={cart.items}
+        onSetQuantity={cart.setQuantity}
+        onRemove={cart.removeItem}
+        onClear={cart.clear}
+      />
+      {cart.storageError && (
+        <p role="status" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {cart.storageError}
+        </p>
+      )}
+      {cartNotice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800"
+        >
+          {cartNotice}
+        </p>
+      )}
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-blue-950">
@@ -158,16 +201,17 @@ export function HomePage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] table-fixed border-collapse text-left text-sm">
+            <table className="w-full min-w-[780px] table-fixed border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
-                  <th className="w-[12%] px-2 py-3.5">Código</th>
-                  <th className="w-[36%] px-2 py-3.5">Producto / Descripción</th>
-                  <th className="w-[18%] px-2 py-3.5">Lista</th>
+                  <th className="w-[11%] px-2 py-3.5">Código</th>
+                  <th className="w-[32%] px-2 py-3.5">Producto / Descripción</th>
+                  <th className="w-[16%] px-2 py-3.5">Lista</th>
                   <th className="w-[100px] px-2 py-3.5 text-right">Costo</th>
                   <th className="w-[120px] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
                     Precio final
                   </th>
+                  <th className="w-[110px] px-2 py-3.5 text-center">Sumar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -224,6 +268,17 @@ export function HomePage() {
                     </td>
                     <td className="whitespace-nowrap bg-emerald-50/80 px-2 py-3.5 text-right text-base font-bold tabular-nums text-emerald-700">
                       {formatPrice(product.price, product.currency)}
+                    </td>
+                    <td className="px-2 py-2 text-center">
+                      <button
+                        type="button"
+                        onClick={() => addToCart(product)}
+                        aria-label={`Sumar ${product.name} a la cuenta`}
+                        className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-orange-400 px-3 py-2 text-sm font-semibold text-blue-950 shadow-sm transition hover:bg-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Sumar
+                      </button>
                     </td>
                   </tr>
                 ))}
