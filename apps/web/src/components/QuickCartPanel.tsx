@@ -28,12 +28,12 @@ export function QuickCartPanel({
   return (
     <aside
       aria-label="Cuenta rápida"
-      className="flex max-h-[70vh] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-lg shadow-slate-900/10 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-[400px] lg:shrink-0"
+      className="flex max-h-[70vh] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-lg shadow-slate-900/10 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100vh-5.5rem)] lg:w-[400px] lg:shrink-0"
     >
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-orange-100 bg-orange-50/60 px-5 py-4">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-orange-100 bg-orange-50/60 px-5 py-2.5">
         <div className="min-w-0">
           <h2 className="text-xl font-bold tracking-tight text-blue-950">Cuenta rápida</h2>
-          <p className="mt-1 text-sm font-medium text-slate-600">
+          <p className="mt-0.5 text-sm font-medium text-slate-600">
             {itemCount} {itemCount === 1 ? 'artículo sumado' : 'artículos sumados'}
           </p>
         </div>
@@ -48,12 +48,12 @@ export function QuickCartPanel({
 
       <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
         {items.map((item) => (
-          <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 py-4">
+          <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2">
             <div className="min-w-0">
               <p className="line-clamp-2 break-words font-semibold leading-5 text-slate-900">
                 {item.name}
               </p>
-              <p className="mt-1 whitespace-nowrap text-sm tabular-nums text-slate-600">
+              <p className="mt-0.5 whitespace-nowrap text-sm tabular-nums text-slate-600">
                 {formatPrice(item.price, item.currency)} c/u
               </p>
             </div>
@@ -96,9 +96,9 @@ export function QuickCartPanel({
         ))}
       </ul>
 
-      <footer className="shrink-0 border-t border-orange-100 bg-orange-50/60 px-5 py-4">
+      <footer className="shrink-0 border-t border-orange-100 bg-orange-50/60 px-5 py-2.5">
         <p className="text-sm font-semibold text-slate-700">Total a cobrar</p>
-        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        <div className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1">
           {totals.map((total) => (
             <p
               key={total.currency}
