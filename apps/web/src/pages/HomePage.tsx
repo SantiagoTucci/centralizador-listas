@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { MAX_PRODUCT_PAGE_SIZE } from '@ferresur/shared';
-import { ArrowRight, FileSpreadsheet, Plus, Search } from 'lucide-react';
+import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { QuickCartPanel } from '../components/QuickCartPanel';
 import { useQuickCart } from '../hooks/useQuickCart';
@@ -22,8 +22,8 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [cartNotice, setCartNotice] = useState('');
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [addedProductId, setAddedProductId] = useState<string | null>(null);
   const cart = useQuickCart();
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export function HomePage() {
 
   useEffect(
     () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
     },
     []
   );
@@ -94,9 +94,9 @@ export function HomePage() {
       price: product.price,
       currency: product.currency,
     });
-    setCartNotice(`Listo, se sumó: ${product.name}`);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setCartNotice(''), 2200);
+    setAddedProductId(product.id);
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = setTimeout(() => setAddedProductId(null), 900);
   };
 
   return (
@@ -110,15 +110,6 @@ export function HomePage() {
       {cart.storageError && (
         <p role="status" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           {cart.storageError}
-        </p>
-      )}
-      {cartNotice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800"
-        >
-          {cartNotice}
         </p>
       )}
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -211,12 +202,26 @@ export function HomePage() {
                   <th className="w-[120px] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
                     Precio final
                   </th>
-                  <th className="w-[110px] px-2 py-3.5 text-center">Sumar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {products.map((product) => (
-                  <tr key={product.id} className="transition hover:bg-slate-50/80">
+                  <tr
+                    key={product.id}
+                    tabIndex={0}
+                    aria-label={`Sumar ${product.name} a la cuenta`}
+                    onClick={() => addToCart(product)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        addToCart(product);
+                      }
+                    }}
+                    className={`cursor-pointer transition-colors hover:bg-orange-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 ${
+                      addedProductId === product.id ? 'bg-emerald-50' : ''
+                    }`}
+                  >
                     <td className="px-2 py-3.5 font-mono text-xs text-slate-600">
                       <span className="block truncate" title={product.code || undefined}>
                         {product.code
@@ -237,7 +242,7 @@ export function HomePage() {
                       </span>
                     </td>
                     <td className="px-2 py-3.5 font-medium text-slate-900">
-                      <span className="block truncate" title={product.name}>
+                      <span className="relative block truncate pr-12" title={product.name}>
                         {getHighlightedSegments(product.name, submittedSearch).map((segment, index) =>
                           segment.highlighted ? (
                             <mark
@@ -250,11 +255,22 @@ export function HomePage() {
                             <span key={index}>{segment.text}</span>
                           )
                         )}
+                        {addedProductId === product.id && (
+                          <span
+                            role="status"
+                            aria-live="polite"
+                            className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 shadow-sm"
+                          >
+                            +1
+                          </span>
+                        )}
                       </span>
                     </td>
                     <td className="px-2 py-3.5">
                       <Link
                         to={`/lists/${encodeURIComponent(product.listId)}`}
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
                         className="inline-flex max-w-full min-w-0 items-center rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-900 transition hover:bg-blue-100"
                         title={`Ver lista ${product.listName} de ${product.supplierName}`}
                       >
@@ -268,17 +284,6 @@ export function HomePage() {
                     </td>
                     <td className="whitespace-nowrap bg-emerald-50/80 px-2 py-3.5 text-right text-base font-bold tabular-nums text-emerald-700">
                       {formatPrice(product.price, product.currency)}
-                    </td>
-                    <td className="px-2 py-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => addToCart(product)}
-                        aria-label={`Sumar ${product.name} a la cuenta`}
-                        className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-orange-400 px-3 py-2 text-sm font-semibold text-blue-950 shadow-sm transition hover:bg-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                      >
-                        <Plus className="h-4 w-4" />
-                        Sumar
-                      </button>
                     </td>
                   </tr>
                 ))}
