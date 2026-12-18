@@ -28,7 +28,13 @@ export function QuickCartPanel({
   };
 
   return (
-    <aside className="fixed bottom-4 right-4 z-30 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-orange-200 bg-white/95 p-4 shadow-xl shadow-slate-900/15 backdrop-blur sm:bottom-6 sm:right-6">
+    <aside
+      className={`fixed bottom-4 right-4 z-30 rounded-2xl border border-orange-200 bg-white/95 p-4 shadow-xl shadow-slate-900/15 backdrop-blur sm:bottom-6 sm:right-6 ${
+        showDetails
+          ? 'flex max-h-[45vh] w-[min(92vw,600px)] flex-col overflow-hidden'
+          : 'w-[min(92vw,360px)]'
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-blue-950">
@@ -49,11 +55,11 @@ export function QuickCartPanel({
         <div className="flex shrink-0 flex-col items-end gap-2">
           <button
             type="button"
-            onClick={() => setShowDetails(true)}
+            onClick={() => setShowDetails((visible) => !visible)}
             aria-expanded={showDetails}
             className="min-h-11 rounded-xl bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-950/30"
           >
-            Ver cuenta
+            {showDetails ? 'Minimizar' : 'Ver cuenta'}
           </button>
           <button
             type="button"
@@ -66,27 +72,19 @@ export function QuickCartPanel({
       </div>
 
       {showDetails && (
-        <div className="mt-4 border-t border-slate-200 pt-3">
-          <div className="mb-2 flex items-center justify-between">
+        <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-slate-200 pt-3">
+          <div className="mb-2 shrink-0">
             <h2 className="text-sm font-semibold text-blue-950">Detalle de la cuenta</h2>
-            <button
-              type="button"
-              onClick={() => setShowDetails(false)}
-              aria-label="Minimizar cuenta"
-              className="min-h-11 rounded-lg px-3 text-sm font-medium text-blue-950 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-950/20"
-            >
-              Minimizar
-            </button>
           </div>
-          <ul className="max-h-[45vh] divide-y divide-slate-100 overflow-y-auto">
+          <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
             {items.map((item) => (
               <li
                 key={item.id}
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-slate-900">{item.name}</p>
-                  <p className="text-sm tabular-nums text-slate-600">
+                <div className="min-w-[7rem] flex-1">
+                  <p className="line-clamp-2 break-words font-medium text-slate-900">{item.name}</p>
+                  <p className="whitespace-nowrap text-sm tabular-nums text-slate-600">
                     {formatPrice(item.price, item.currency)} c/u
                   </p>
                 </div>
