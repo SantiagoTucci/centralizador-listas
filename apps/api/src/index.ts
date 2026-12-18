@@ -8,16 +8,18 @@ import { D1_QUOTA_ERROR_MESSAGE, getD1QuotaErrorMessage } from './utils/d1Errors
 import { jsonError, jsonOk } from './utils/httpResponse';
 
 const app = new Hono<{ Bindings: Env }>();
-const allowedOrigins = [
+const allowedOrigins = new Set([
   'https://ferresur-web.pages.dev',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
-];
+]);
+const cloudflarePagesPreviewOrigin = /^https:\/\/([a-z0-9-]+\.)?ferresur-web\.pages\.dev$/;
 
 app.use(
   '/api/*',
   cors({
-    origin: allowedOrigins,
+    origin: (origin) =>
+      allowedOrigins.has(origin) || cloudflarePagesPreviewOrigin.test(origin) ? origin : undefined,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token'],
     exposeHeaders: ['X-Drive-File-Id', 'X-Drive-Canonical-Url'],
