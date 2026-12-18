@@ -100,7 +100,13 @@ export function HomePage() {
   };
 
   return (
-    <main className="w-full px-4 py-8 sm:px-6 lg:px-10 2xl:px-14">
+    <main
+      className={`w-full py-8 ${
+        cart.items.length > 0
+          ? 'px-3 sm:px-4 lg:px-4 2xl:px-6'
+          : 'px-4 sm:px-6 lg:px-10 2xl:px-14'
+      }`}
+    >
       {cart.storageError && (
         <p role="status" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           {cart.storageError}
@@ -151,7 +157,7 @@ export function HomePage() {
       <div
         className={
           cart.items.length > 0
-            ? 'flex flex-col items-stretch gap-6 lg:flex-row lg:items-start'
+            ? 'flex flex-col items-stretch gap-3 lg:flex-row lg:items-start'
             : ''
         }
       >
@@ -198,8 +204,20 @@ export function HomePage() {
                   <thead>
                     <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
                       <th className="w-[11%] px-2 py-3.5">Código</th>
-                      <th className="w-[32%] px-2 py-3.5">Producto / Descripción</th>
-                      <th className="w-[16%] px-2 py-3.5">Lista</th>
+                      <th
+                        className={`${
+                          cart.items.length > 0 ? 'w-[42%]' : 'w-[32%]'
+                        } px-2 py-3.5`}
+                      >
+                        Producto / Descripción
+                      </th>
+                      <th
+                        className={`${
+                          cart.items.length > 0 ? 'w-[10%]' : 'w-[16%]'
+                        } px-2 py-3.5`}
+                      >
+                        Lista
+                      </th>
                       <th className="w-[100px] px-2 py-3.5 text-right">Costo</th>
                       <th className="w-[120px] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
                         Precio final
@@ -270,15 +288,12 @@ export function HomePage() {
                           </span>
                         </td>
                         <td className="px-2 py-3.5">
-                          <Link
-                            to={`/lists/${encodeURIComponent(product.listId)}`}
-                            onClick={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => event.stopPropagation()}
-                            className="inline-flex max-w-full min-w-0 items-center rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-900 transition hover:bg-blue-100"
-                            title={`Ver lista ${product.listName} de ${product.supplierName}`}
+                          <span
+                            className="block truncate text-xs font-medium text-blue-900"
+                            title={product.listName}
                           >
-                            <span className="truncate">{product.listName}</span>
-                          </Link>
+                            {product.listName}
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-2 py-3.5 text-right text-xs font-normal tabular-nums text-slate-500">
                           {product.normalPrice === null
