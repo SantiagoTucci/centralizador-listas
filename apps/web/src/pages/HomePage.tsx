@@ -101,9 +101,9 @@ export function HomePage() {
 
   return (
     <main
-      className={`w-full py-8 ${
+      className={`w-full py-5 ${
         cart.items.length > 0
-          ? 'px-3 sm:px-4 lg:px-4 2xl:px-6'
+          ? 'px-2 sm:px-4 lg:px-4 2xl:px-6'
           : 'px-4 sm:px-6 lg:px-10 2xl:px-14'
       }`}
     >
