@@ -13,6 +13,7 @@ function createMockEnv(adminToken = 'secreto-test'): Env {
 describe('Seguridad y rutas básicas de Ferresur API', () => {
   for (const origin of [
     'https://ferresur-web.pages.dev',
+    'https://9936dcd9.ferresur-web.pages.dev',
     'http://localhost:5173',
     'http://127.0.0.1:5173',
   ]) {
@@ -32,9 +33,41 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
 
       expect(res.status).toBe(204);
       expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
-      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('PATCH');
-      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('OPTIONS');
+      expect(res.headers.get('Access-Control-Allow-Methods')?.split(',')).toEqual([
+        'GET',
+        'POST',
+        'PUT',
+        'PATCH',
+        'DELETE',
+        'OPTIONS',
+      ]);
+      expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Content-Type');
+      expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
       expect(res.headers.get('Access-Control-Allow-Headers')).toContain('X-Admin-Token');
+    });
+  }
+
+  for (const origin of [
+    'https://ferresur-web.pages.dev.attacker.example',
+    'https://attacker-ferresur-web.pages.dev',
+    'http://9936dcd9.ferresur-web.pages.dev',
+    'https://attacker.pages.dev',
+  ]) {
+    it(`rechaza el preflight desde el origen no permitido ${origin}`, async () => {
+      const res = await app.request(
+        '/api/lists/list-1',
+        {
+          method: 'OPTIONS',
+          headers: {
+            Origin: origin,
+            'Access-Control-Request-Method': 'PATCH',
+          },
+        },
+        createMockEnv()
+      );
+
+      expect(res.status).toBe(204);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
     });
   }
 
@@ -54,13 +87,15 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       },
     } as unknown as D1Database;
 
-    const res = await app.request('/api/products', {}, env);
+    const origin = 'https://9936dcd9.ferresur-web.pages.dev';
+    const res = await app.request('/api/products', { headers: { Origin: origin } }, env);
     const body = (await res.json()) as {
       ok: boolean;
       error: { message: string };
     };
 
     expect(res.status).toBe(503);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
     expect(body.ok).toBe(false);
     expect(body.error.message).toContain('límite de uso de la base D1');
   });
