@@ -1,6 +1,39 @@
 import { z } from 'zod';
 
-export const MAX_PRODUCT_PAGE_SIZE = 30;
+export const MAX_PRODUCT_PAGE_SIZE = 25;
+
+export interface CloudflareUsageMetric {
+  used: number;
+  limit: number;
+  remaining: number;
+  overLimit: number;
+  percentUsed: number;
+}
+
+export interface ConfiguredCloudflareUsage {
+  configured: true;
+  fetchedAt: string;
+  periodStart: string;
+  today: {
+    workerRequests: number;
+    d1ReadQueries: number;
+    d1WriteQueries: number;
+    d1RowsRead: number;
+    d1RowsWritten: number;
+  };
+  last30Days: {
+    workerRequests: CloudflareUsageMetric;
+    d1RowsRead: CloudflareUsageMetric;
+    d1RowsWritten: CloudflareUsageMetric;
+  };
+}
+
+export interface UnconfiguredCloudflareUsage {
+  configured: false;
+  message: string;
+}
+
+export type CloudflareUsage = ConfiguredCloudflareUsage | UnconfiguredCloudflareUsage;
 
 export type SourceType = 'upload' | 'gdrive';
 export type ImportStatus = 'pending' | 'success' | 'error';

@@ -4,6 +4,8 @@ import type { Env } from './types';
 import { listsRoutes } from './routes/lists.routes';
 import { productsRoutes } from './routes/products.routes';
 import { suppliersRoutes } from './routes/suppliers.routes';
+import { getCloudflareUsageHandler } from './controllers/cloudflareUsage.controller';
+import { requireAdminAuth } from './middleware/adminAuth';
 import { D1_QUOTA_ERROR_MESSAGE, getD1QuotaErrorMessage } from './utils/d1Errors';
 import { jsonError, jsonOk } from './utils/httpResponse';
 
@@ -53,6 +55,7 @@ app.post('/api/auth/verify', (c) => {
 app.route('/api/suppliers', suppliersRoutes);
 app.route('/api/lists', listsRoutes);
 app.route('/api/products', productsRoutes);
+app.get('/api/admin/cloudflare-usage', requireAdminAuth, getCloudflareUsageHandler);
 
 app.notFound((c) => jsonError(c, `Ruta no encontrada: ${c.req.path}`, 404));
 

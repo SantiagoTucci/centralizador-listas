@@ -1,4 +1,6 @@
 export type {
+  CloudflareUsage,
+  CloudflareUsageMetric,
   CustomColumnMapping,
   GlobalProductPriceRow,
   ImportStatus,
