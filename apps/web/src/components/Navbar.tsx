@@ -10,7 +10,7 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-slate-100 text-slate-900 shadow-sm">
-      <div className="flex h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-10 2xl:px-14">
+      <div className="flex h-14 w-full items-center justify-between px-4 sm:px-6 lg:px-10 2xl:px-14">
         <Link to="/" className="flex items-center gap-2.5 text-slate-900 hover:opacity-90">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-orange-500 shadow-sm">
             <Layers className="h-5 w-5" />

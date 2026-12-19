@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import { formatDateTime } from '../utils/formatters';
 import { getListFreshness } from '../utils/listFreshness';
+import { stripXlsxMedia } from '../utils/stripXlsxMedia';
 
 export function AdminPage() {
   // Estado de autenticación administrativa
@@ -54,6 +55,7 @@ export function AdminPage() {
   const [selectedParserId, setSelectedParserId] = useState('auto-configurable');
   const [workbookBuffer, setWorkbookBuffer] = useState<ArrayBuffer | null>(null);
   const [loadedFileLabel, setLoadedFileLabel] = useState<string | null>(null);
+  const [optimizationNotice, setOptimizationNotice] = useState<string | null>(null);
   const [showColumnMapper, setShowColumnMapper] = useState(false);
   const [customConfig, setCustomConfig] = useState<CustomColumnMapping>({
     sheetName: '',
@@ -192,6 +194,9 @@ export function AdminPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setWorkbookBuffer(null);
+    setLoadedFileLabel(null);
+    setOptimizationNotice(null);
     const lower = file.name.toLowerCase();
     if (!lower.endsWith('.xlsx') && !lower.endsWith('.xls')) {
       setFeedback({
@@ -201,10 +206,10 @@ export function AdminPage() {
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
+    if (file.size > 50 * 1024 * 1024) {
       setFeedback({
         type: 'error',
-        text: 'El archivo supera el tamaño máximo recomendado de 10 MB.',
+        text: 'El archivo original supera el tamaño máximo permitido de 50 MB.',
       });
       return;
     }
@@ -212,12 +217,40 @@ export function AdminPage() {
     setFeedback(null);
     setFetchingWorkbook(true);
     try {
-      const buf = await file.arrayBuffer();
+      const { file: cleanedFile, removedImageCount } = lower.endsWith('.xlsx')
+        ? await stripXlsxMedia(file)
+        : { file, removedImageCount: 0 };
+
+      if (removedImageCount > 0) {
+        const formatMegabytes = (bytes: number) =>
+          new Intl.NumberFormat('es-AR', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          }).format(bytes / (1024 * 1024));
+        setOptimizationNotice(
+          `Se optimizaron ${removedImageCount} imágenes: ${formatMegabytes(file.size)} MB → ${formatMegabytes(cleanedFile.size)} MB.`
+        );
+      }
+
+      if (cleanedFile.size > 10 * 1024 * 1024) {
+        setFeedback({
+          type: 'error',
+          text: 'El archivo supera el tamaño máximo permitido de 10 MB después de optimizarlo.',
+        });
+        return;
+      }
+
+      const buf = await cleanedFile.arrayBuffer();
       setWorkbookBuffer(buf);
       setLoadedFileLabel(file.name);
       if (!listName.trim() && !updatingFileForList) {
         setListName(file.name.replace(/\.(xlsx|xls)$/i, ''));
       }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'No se pudo procesar el archivo Excel.',
+      });
     } finally {
       setFetchingWorkbook(false);
     }
@@ -232,6 +265,7 @@ export function AdminPage() {
     try {
       setFetchingWorkbook(true);
       setFeedback(null);
+      setOptimizationNotice(null);
       const { buffer, canonicalUrl } = await apiService.downloadGoogleDriveWorkbookBinary(driveUrl);
       setDriveUrl(canonicalUrl);
       setWorkbookBuffer(buffer);
@@ -253,6 +287,7 @@ export function AdminPage() {
     setDriveUrl('');
     setWorkbookBuffer(null);
     setLoadedFileLabel(null);
+    setOptimizationNotice(null);
     setShowColumnMapper(false);
     setUpdatingFileForList(null);
     setCustomConfig({
@@ -653,6 +688,7 @@ export function AdminPage() {
                   setSourceType('upload');
                   setWorkbookBuffer(null);
                   setLoadedFileLabel(null);
+                  setOptimizationNotice(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                   sourceType === 'upload'
@@ -669,6 +705,7 @@ export function AdminPage() {
                   setSourceType('gdrive');
                   setWorkbookBuffer(null);
                   setLoadedFileLabel(null);
+                  setOptimizationNotice(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                   sourceType === 'gdrive'
@@ -700,8 +737,11 @@ export function AdminPage() {
                 <p className="mt-2 text-xs text-slate-500">
                   {loadedFileLabel
                     ? `Archivo cargado: ${loadedFileLabel}`
-                    : 'Tamaño máximo 10 MB. El archivo original no se modifica.'}
+                    : 'Archivo original hasta 50 MB; máximo 10 MB después de optimizar. El original no se modifica.'}
                 </p>
+                {optimizationNotice && (
+                  <p className="mt-1 text-xs text-emerald-700">{optimizationNotice}</p>
+                )}
               </div>
             ) : (
               <div className="mt-3 space-y-2">
