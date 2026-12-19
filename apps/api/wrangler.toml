@@ -4,6 +4,8 @@ compatibility_date = "2026-12-03"
 
 [vars]
 MAX_FILE_SIZE_BYTES = "10485760"
+CF_D1_DATABASE_ID = "c59aa128-fece-47bd-984b-e7a9163efd4d"
+CF_WORKER_SCRIPT_NAME = "ferresur-api"
 
 # Base de datos Cloudflare D1 (SQLite en el Edge)
 # Reemplazá `database_id` con el ID devuelto por `npx wrangler d1 create ferresur-db`

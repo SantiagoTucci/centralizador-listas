@@ -15,9 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { CloudflareUsageCard } from '../components/CloudflareUsageCard';
 import { ImportPreviewPanel } from '../components/ImportPreviewPanel';
 import { apiService, getStoredAdminToken, setStoredAdminToken } from '../services/api';
 import type {
+  CloudflareUsage,
   CustomColumnMapping,
   ParseWorkbookResult,
   ParserDefinition,
@@ -41,6 +43,9 @@ export function AdminPage() {
   const [parsers, setParsers] = useState<ParserDefinition[]>([]);
   const [lists, setLists] = useState<PriceListSummary[]>([]);
   const [loadingData, setLoadingData] = useState(false);
+  const [cloudflareUsage, setCloudflareUsage] = useState<CloudflareUsage | null>(null);
+  const [cloudflareUsageLoading, setCloudflareUsageLoading] = useState(false);
+  const [cloudflareUsageError, setCloudflareUsageError] = useState<string | null>(null);
 
   // Alta rápida de proveedor
   const [newSupplierName, setNewSupplierName] = useState('');
@@ -102,9 +107,33 @@ export function AdminPage() {
     }
   };
 
+  const loadCloudflareUsage = async () => {
+    try {
+      setCloudflareUsageLoading(true);
+      setCloudflareUsageError(null);
+      setCloudflareUsage(await apiService.getCloudflareUsage());
+    } catch (err) {
+      setCloudflareUsage(null);
+      setCloudflareUsageError(
+        err instanceof Error ? err.message : 'No se pudieron cargar las métricas de Cloudflare.'
+      );
+    } finally {
+      setCloudflareUsageLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (isUnlocked) {
       void loadAdminResources();
+    }
+  }, [isUnlocked]);
+
+  useEffect(() => {
+    if (isUnlocked) {
+      void loadCloudflareUsage();
+    } else {
+      setCloudflareUsage(null);
+      setCloudflareUsageError(null);
     }
   }, [isUnlocked]);
 
@@ -524,6 +553,13 @@ export function AdminPage() {
           {feedback.text}
         </div>
       )}
+
+      <CloudflareUsageCard
+        usage={cloudflareUsage}
+        loading={cloudflareUsageLoading}
+        error={cloudflareUsageError}
+        onRefresh={() => void loadCloudflareUsage()}
+      />
 
       {/* Bloque 1: Proveedores + Importación con Vista Previa */}
       <div className="grid gap-6 lg:grid-cols-3">

@@ -1,5 +1,6 @@
 import type {
   CustomColumnMapping,
+  CloudflareUsage,
   GlobalProductPriceRow,
   PaginatedResult,
   ParsedProductItem,
@@ -34,7 +35,7 @@ export function setStoredAdminToken(token: string): void {
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase();
-  const cacheable = method === 'GET' && !init?.signal;
+  const cacheable = method === 'GET' && !init?.signal && init?.cache !== 'no-store';
   if (method !== 'GET') {
     getCacheGeneration += 1;
     getResponseCache.clear();
@@ -200,6 +201,9 @@ export const apiService = {
     if (search?.trim()) params.set('q', search.trim());
     return requestJson<PaginatedResult<GlobalProductPriceRow>>(`/products?${params}`);
   },
+
+  getCloudflareUsage: () =>
+    requestJson<CloudflareUsage>('/admin/cloudflare-usage', { cache: 'no-store' }),
 
   getListWithProducts: (
     listId: string,

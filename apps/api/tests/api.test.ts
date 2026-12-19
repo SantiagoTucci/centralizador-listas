@@ -79,6 +79,28 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(body.data.service).toBe('ferresur-api');
   });
 
+  it('protege el endpoint de consumo Cloudflare y reporta credenciales faltantes', async () => {
+    const unauthorized = await app.request('/api/admin/cloudflare-usage', {}, createMockEnv());
+    expect(unauthorized.status).toBe(401);
+
+    const configured = createMockEnv();
+    const response = await app.request(
+      '/api/admin/cloudflare-usage',
+      { headers: { 'X-Admin-Token': 'secreto-test' } },
+      configured
+    );
+    const body = (await response.json()) as {
+      ok: boolean;
+      data: { configured: boolean; message: string };
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.data.configured).toBe(false);
+    expect(body.data.message).toContain('CF_ACCOUNT_ID');
+    expect(body.data.message).toContain('CF_API_TOKEN');
+  });
+
   it('devuelve un mensaje claro cuando D1 rechaza una consulta por cuota', async () => {
     const env = createMockEnv();
     env.DB = {
@@ -239,7 +261,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     env.DB = db;
 
     const res = await app.request(
-      '/api/products?q=clavo&limit=30&offset=10&dateFrom=2025-01-01&dateTo=2025-01-31',
+      '/api/products?q=clavo&offset=10&dateFrom=2025-01-01&dateTo=2025-01-31',
       {},
       env
     );
@@ -254,7 +276,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       '("clavo"* OR "punta"*)',
       '2025-01-01',
       '2025-01-31',
-      31,
+      26,
       10,
     ]);
 
@@ -274,7 +296,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(body.ok).toBe(true);
     expect(body.data.hasMore).toBe(true);
     expect(body.data.totalCount).toBe(41);
-    expect(body.data.items).toHaveLength(30);
+    expect(body.data.items).toHaveLength(25);
     expect(body.data.items[0]).toMatchObject({
       listName: 'Lista diciembre',
       supplierName: 'Ferretería Central',
@@ -467,7 +489,7 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(res.status).toBe(200);
     expect(productSql).not.toContain('COUNT(');
     expect(productSql).toContain("pi.import_id = COALESCE(pl.active_import_id, 'legacy')");
-    expect(productBindings).toEqual(['list-1', '2025-01-01', 31, 10]);
+    expect(productBindings).toEqual(['list-1', '2025-01-01', 26, 10]);
     const body = (await res.json()) as {
       ok: boolean;
       data: { items: Array<{ normalPrice: number; priceDate: string }>; hasMore: boolean };
