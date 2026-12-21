@@ -124,7 +124,7 @@ export function QuickCartPanel({
             onClick={() => void downloadPdf()}
             title="Descargar presupuesto en PDF"
             aria-label="Descargar presupuesto en PDF"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white text-blue-950 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
+            className="ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white text-blue-950 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
           >
             <FileDown aria-hidden="true" className="h-5 w-5" />
           </button>
