@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildQuickCartPdfContent,
+  formatQuickCartPdfDate,
+  getQuickCartPdfFilename,
+} from '../src/lib/quickCartPdf';
+import type { QuickCartItem } from '../src/utils/quickCart';
+
+describe('presupuesto PDF de cuenta rápida', () => {
+  it('prepara artículos, subtotales y totales por moneda usando solo datos de venta', () => {
+    const items: (QuickCartItem & {
+      cost: number;
+      listName: string;
+      supplier: string;
+    })[] = [
+      {
+        id: 'item-1',
+        code: 'TOR-01',
+        name: 'Tornillo',
+        price: 125.4,
+        currency: 'ARS',
+        quantity: 2,
+        cost: 30,
+        listName: 'Lista confidencial',
+        supplier: 'Proveedor confidencial',
+      },
+      {
+        id: 'item-2',
+        code: null,
+        name: 'Herramienta',
+        price: 4.5,
+        currency: 'USD',
+        quantity: 1,
+        cost: 1,
+        listName: 'Otra lista',
+        supplier: 'Otro proveedor',
+      },
+    ];
+
+    const content = buildQuickCartPdfContent(items);
+
+    expect(content.itemCount).toBe(3);
+    expect(content.rows).toEqual([
+      ['TOR-01', 'Tornillo', '2', '$ 125', '$ 251'],
+      ['—', 'Herramienta', '1', 'US$ 5', 'US$ 5'],
+    ]);
+    expect(content.totals).toEqual([
+      { currency: 'ARS', amount: 251 },
+      { currency: 'USD', amount: 5 },
+    ]);
+    expect(JSON.stringify(content)).not.toMatch(
+      /cost|confidencial|proveedor|lista/i
+    );
+  });
+
+  it('formatea fecha y nombre de archivo según la fecha de emisión', () => {
+    const emittedAt = new Date(2026, 11, 21, 15, 5);
+
+    expect(formatQuickCartPdfDate(emittedAt)).toBe('21/12/2026 15:05');
+    expect(getQuickCartPdfFilename(emittedAt)).toBe('Presupuesto-Ferresur-2026-12-21.pdf');
+  });
+});

@@ -15,11 +15,16 @@ interface QuickCartState {
   dirty: boolean;
 }
 
-function isQuickCartItem(value: unknown): value is QuickCartItem {
+interface StoredQuickCartItem extends Omit<QuickCartItem, 'code'> {
+  code?: string | null;
+}
+
+function isStoredQuickCartItem(value: unknown): value is StoredQuickCartItem {
   if (!value || typeof value !== 'object') return false;
   const item = value as Record<string, unknown>;
   return (
     typeof item.id === 'string' &&
+    (item.code === undefined || item.code === null || typeof item.code === 'string') &&
     typeof item.name === 'string' &&
     typeof item.price === 'number' &&
     Number.isFinite(item.price) &&
@@ -35,10 +40,14 @@ function readQuickCart(): QuickCartState {
     const saved = window.sessionStorage.getItem(STORAGE_KEY);
     if (!saved) return { items: [], storageError: null, dirty: false };
     const parsed: unknown = JSON.parse(saved);
-    if (!Array.isArray(parsed) || !parsed.every(isQuickCartItem)) {
+    if (!Array.isArray(parsed) || !parsed.every(isStoredQuickCartItem)) {
       throw new Error('El contenido guardado no es válido.');
     }
-    return { items: parsed, storageError: null, dirty: false };
+    return {
+      items: parsed.map((item) => ({ ...item, code: item.code ?? null })),
+      storageError: null,
+      dirty: false,
+    };
   } catch {
     return {
       items: [],

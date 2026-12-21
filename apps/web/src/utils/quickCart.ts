@@ -1,5 +1,6 @@
 export interface QuickCartProduct {
   id: string;
+  code: string | null;
   name: string;
   price: number;
   currency: string;
@@ -21,7 +22,9 @@ export function addQuickCartItem(
   const existing = items.find((item) => item.id === product.id);
   if (existing) {
     return items.map((item) =>
-      item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+      item.id === product.id
+        ? { ...item, code: product.code, quantity: item.quantity + 1 }
+        : item
     );
   }
   return [...items, { ...product, quantity: 1 }];

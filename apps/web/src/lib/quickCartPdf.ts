@@ -1,0 +1,145 @@
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { formatPrice } from '../utils/formatters';
+import { getQuickCartItemCount, getQuickCartTotals } from '../utils/quickCart';
+import type { QuickCartItem } from '../utils/quickCart';
+
+const NAVY: [number, number, number] = [23, 37, 84];
+const ORANGE: [number, number, number] = [249, 115, 22];
+
+type QuickCartPdfRow = [string, string, string, string, string];
+
+export function buildQuickCartPdfContent(items: QuickCartItem[]) {
+  return {
+    itemCount: getQuickCartItemCount(items),
+    rows: items.map(
+      (item): QuickCartPdfRow => [
+        item.code || '—',
+        item.name,
+        String(item.quantity),
+        formatPrice(item.price, item.currency),
+        formatPrice(item.price * item.quantity, item.currency),
+      ]
+    ),
+    totals: getQuickCartTotals(items),
+  };
+}
+
+export function formatQuickCartPdfDate(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+export function getQuickCartPdfFilename(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `Presupuesto-Ferresur-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}.pdf`;
+}
+
+export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Date()): void {
+  const content = buildQuickCartPdfContent(items);
+  const doc = new jsPDF({ format: 'a4', unit: 'mm' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  const drawHeader = () => {
+    doc.setFillColor(...NAVY);
+    doc.rect(0, 0, pageWidth, 34, 'F');
+    doc.setFillColor(...ORANGE);
+    doc.rect(14, 8, 2, 18, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(19);
+    doc.text('Ferresur', 21, 17);
+    doc.setFontSize(12);
+    doc.text('PRESUPUESTO', pageWidth - 14, 14, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(`Emisión: ${formatQuickCartPdfDate(emittedAt)}`, pageWidth - 14, 21, {
+      align: 'right',
+    });
+    doc.text(`Cantidad de artículos: ${content.itemCount}`, 21, 25);
+  };
+
+  let lastTableY = 41;
+  drawHeader();
+  autoTable(doc, {
+    head: [['Código', 'Producto / Descripción', 'Cant.', 'Precio Unit.', 'Subtotal']],
+    body: content.rows,
+    startY: 41,
+    margin: { top: 41, right: 14, bottom: 22, left: 14 },
+    styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, textColor: NAVY },
+    headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { cellWidth: 25 },
+      1: { cellWidth: 'auto' },
+      2: { cellWidth: 15, halign: 'center' },
+      3: { cellWidth: 34, halign: 'right' },
+      4: { cellWidth: 34, halign: 'right' },
+    },
+    willDrawPage: drawHeader,
+    didDrawPage: (data) => {
+      if (data.cursor) lastTableY = data.cursor.y;
+    },
+  });
+
+  const totalsHeight = content.totals.length === 1 ? 16 : 11 + content.totals.length * 7;
+  if (lastTableY + totalsHeight > doc.internal.pageSize.getHeight() - 22) {
+    doc.addPage();
+    drawHeader();
+  }
+
+  const totalsTop =
+    doc.getNumberOfPages() > 1 && lastTableY + totalsHeight > 275 ? 42 : lastTableY + 5;
+  doc.setFillColor(255, 247, 237);
+  doc.setDrawColor(...ORANGE);
+  doc.roundedRect(14, totalsTop, pageWidth - 28, totalsHeight, 2, 2, 'FD');
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('Total a cobrar', 19, totalsTop + 10);
+
+  if (content.totals.length === 1) {
+    doc.setTextColor(5, 150, 105);
+    doc.setFontSize(14);
+    doc.text(
+      formatPrice(content.totals[0].amount, content.totals[0].currency),
+      pageWidth - 19,
+      totalsTop + 10,
+      { align: 'right' }
+    );
+  } else {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    content.totals.forEach((total, index) => {
+      const y = totalsTop + 10 + index * 7;
+      if (index === 0) {
+        doc.setTextColor(...NAVY);
+      }
+      doc.text(formatPrice(total.amount, total.currency), pageWidth - 19, y, {
+        align: 'right',
+      });
+    });
+  }
+
+  const pageCount = doc.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(14, 281, pageWidth - 14, 281);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.',
+      14,
+      286
+    );
+    doc.text(`Página ${page} de ${pageCount}`, pageWidth - 14, 286, { align: 'right' });
+  }
+
+  doc.save(getQuickCartPdfFilename(emittedAt));
+}

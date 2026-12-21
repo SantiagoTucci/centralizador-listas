@@ -1,4 +1,4 @@
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { FileDown, Minus, Plus, Trash2 } from 'lucide-react';
 import { formatPrice } from '../utils/formatters';
 import { getQuickCartItemCount, getQuickCartTotals } from '../utils/quickCart';
 import type { QuickCartItem } from '../utils/quickCart';
@@ -23,6 +23,16 @@ export function QuickCartPanel({
 
   const clearCart = () => {
     if (window.confirm('¿Querés vaciar toda la cuenta?')) onClear();
+  };
+
+  const downloadPdf = async () => {
+    try {
+      const { downloadQuickCartPdf } = await import('../lib/quickCartPdf');
+      downloadQuickCartPdf(items);
+    } catch (error) {
+      console.error('No se pudo generar el presupuesto en PDF.', error);
+      window.alert('No se pudo generar el presupuesto en PDF. Intentá nuevamente.');
+    }
   };
 
   return (
@@ -97,16 +107,27 @@ export function QuickCartPanel({
       </ul>
 
       <footer className="shrink-0 border-t border-orange-100 bg-orange-50/60 px-5 py-2.5">
-        <p className="text-sm font-semibold text-slate-700">Total a cobrar</p>
-        <div className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1">
-          {totals.map((total) => (
-            <p
-              key={total.currency}
-              className="text-3xl font-bold tabular-nums text-emerald-700"
-            >
-              {formatPrice(total.amount, total.currency)}
-            </p>
-          ))}
+        <div className="flex items-center justify-between gap-2">
+          <p className="shrink-0 text-sm font-semibold text-slate-700">Total a cobrar</p>
+          <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-x-3">
+            {totals.map((total) => (
+              <p
+                key={total.currency}
+                className="whitespace-nowrap text-2xl font-bold tabular-nums text-emerald-700"
+              >
+                {formatPrice(total.amount, total.currency)}
+              </p>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => void downloadPdf()}
+            title="Descargar presupuesto en PDF"
+            aria-label="Descargar presupuesto en PDF"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white text-blue-950 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
+          >
+            <FileDown aria-hidden="true" className="h-5 w-5" />
+          </button>
         </div>
       </footer>
     </aside>

@@ -11,6 +11,7 @@ import type { QuickCartItem, QuickCartProduct } from '../src/utils/quickCart';
 
 const tornillo: QuickCartProduct = {
   id: 'item-1',
+  code: 'TOR-01',
   name: 'Tornillo',
   price: 125.4,
   currency: 'ARS',
@@ -24,12 +25,20 @@ describe('cuenta rápida', () => {
     expect(one).toHaveLength(1);
     expect(two).toEqual([{ ...tornillo, quantity: 2 }]);
     expect(getQuickCartItemCount(two)).toBe(2);
+    expect(two[0].code).toBe('TOR-01');
   });
 
   it('calcula el total y lo redondea sin centavos', () => {
     const items: QuickCartItem[] = [
       { ...tornillo, quantity: 2 },
-      { id: 'item-2', name: 'Tuerca', price: 50.25, currency: 'ARS', quantity: 1 },
+      {
+        id: 'item-2',
+        code: null,
+        name: 'Tuerca',
+        price: 50.25,
+        currency: 'ARS',
+        quantity: 1,
+      },
     ];
 
     expect(getQuickCartTotals(items)).toEqual([{ currency: 'ARS', amount: 301 }]);
@@ -38,7 +47,14 @@ describe('cuenta rápida', () => {
   it('mantiene separados los totales de monedas distintas', () => {
     const items: QuickCartItem[] = [
       { ...tornillo, quantity: 1 },
-      { id: 'item-2', name: 'Herramienta', price: 4.5, currency: 'USD', quantity: 2 },
+      {
+        id: 'item-2',
+        code: 'HER-02',
+        name: 'Herramienta',
+        price: 4.5,
+        currency: 'USD',
+        quantity: 2,
+      },
     ];
 
     expect(getQuickCartTotals(items)).toEqual([

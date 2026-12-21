@@ -90,6 +90,7 @@ export function HomePage() {
   const addToCart = (product: GlobalProductPriceRow) => {
     cart.addItem({
       id: product.productId,
+      code: product.code,
       name: product.name,
       price: product.price,
       currency: product.currency,
