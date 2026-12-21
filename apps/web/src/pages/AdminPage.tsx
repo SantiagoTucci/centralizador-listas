@@ -81,11 +81,12 @@ export function AdminPage() {
   const [editingListId, setEditingListId] = useState<string | null>(null);
   const [editingListName, setEditingListName] = useState('');
   const [savingListName, setSavingListName] = useState(false);
+  const [deletingListId, setDeletingListId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
 
-  const loadAdminResources = async () => {
+  const loadAdminResources = async (): Promise<boolean> => {
     try {
       setLoadingData(true);
       const [supData, parserData, listData] = await Promise.all([
@@ -99,11 +100,13 @@ export function AdminPage() {
       if (!selectedSupplierId && supData[0]) {
         setSelectedSupplierId(supData[0].id);
       }
+      return true;
     } catch (err) {
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'Error cargando datos de administración.',
       });
+      return false;
     } finally {
       setLoadingData(false);
     }
@@ -490,21 +493,26 @@ export function AdminPage() {
   };
 
   const handleDeleteList = async (list: PriceListSummary) => {
+    if (deletingListId) return;
     const confirmed = window.confirm(
       `¿Eliminar definitivamente la lista "${list.supplierName} – ${list.name}" y sus ${list.itemCount} productos?`
     );
     if (!confirmed) return;
 
     try {
+      setDeletingListId(list.id);
       setFeedback(null);
       await apiService.deleteList(list.id);
-      setLists((prev) => prev.filter((l) => l.id !== list.id));
-      setFeedback({ type: 'success', text: `Lista "${list.name}" eliminada.` });
+      if (await loadAdminResources()) {
+        setFeedback({ type: 'success', text: `Lista "${list.name}" eliminada.` });
+      }
     } catch (err) {
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'No se pudo eliminar la lista.',
       });
+    } finally {
+      setDeletingListId(null);
     }
   };
 
@@ -1011,11 +1019,17 @@ export function AdminPage() {
 
                         <button
                           type="button"
+                          disabled={deletingListId !== null}
                           onClick={() => handleDeleteList(list)}
+                          aria-label={`Eliminar lista ${list.name}`}
                           title="Eliminar lista"
-                          className="rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
+                          className="rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          {deletingListId === list.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
                         </button>
                       </div>
                     </td>

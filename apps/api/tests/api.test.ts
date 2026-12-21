@@ -47,6 +47,30 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     });
   }
 
+  it('permite el preflight DELETE desde producción y previews de Cloudflare Pages', async () => {
+    for (const origin of [
+      'https://ferresur-web.pages.dev',
+      'https://9936dcd9.ferresur-web.pages.dev',
+    ]) {
+      const res = await app.request(
+        '/api/lists/list-1',
+        {
+          method: 'OPTIONS',
+          headers: {
+            Origin: origin,
+            'Access-Control-Request-Method': 'DELETE',
+            'Access-Control-Request-Headers': 'content-type,x-admin-token',
+          },
+        },
+        createMockEnv()
+      );
+
+      expect(res.status).toBe(204);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('DELETE');
+    }
+  });
+
   for (const origin of [
     'https://ferresur-web.pages.dev.attacker.example',
     'https://attacker-ferresur-web.pages.dev',
@@ -207,6 +231,94 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
       env
     );
     expect(invalidRes.status).toBe(400);
+  });
+
+  it('elimina por ID una lista entre dos con el mismo nombre', async () => {
+    const listRows = [
+      {
+        id: 'older-list',
+        supplier_id: 'supplier-1',
+        supplier_name: 'San Antonio',
+        name: 'San Antonio 21-12-26',
+        source_type: 'upload',
+        drive_url: null,
+        r2_object_key: null,
+        parser_id: 'auto-configurable',
+        parser_config_json: null,
+        imported_at: '2026-12-21T15:52:00.000Z',
+        latest_price_date: '2026-12-21',
+        item_count: 5505,
+        last_import_status: 'success',
+        last_import_error: null,
+        created_at: '2026-12-21T15:52:00.000Z',
+      },
+      {
+        id: 'newer-list',
+        supplier_id: 'supplier-1',
+        supplier_name: 'San Antonio',
+        name: 'San Antonio 21-12-26',
+        source_type: 'upload',
+        drive_url: null,
+        r2_object_key: null,
+        parser_id: 'auto-configurable',
+        parser_config_json: null,
+        imported_at: '2026-12-21T16:29:00.000Z',
+        latest_price_date: '2026-12-21',
+        item_count: 5505,
+        last_import_status: 'success',
+        last_import_error: null,
+        created_at: '2026-12-21T16:29:00.000Z',
+      },
+    ];
+    const db = {
+      prepare: (sql: string) => {
+        const statement = {
+          sql,
+          values: [] as unknown[],
+          bind(...values: unknown[]) {
+            statement.values = values;
+            return statement;
+          },
+          first: async () => {
+            if (sql.includes('COUNT(*) AS row_count')) return { row_count: 0 };
+            if (sql.includes('FROM price_lists pl') && sql.includes('WHERE pl.id = ?')) {
+              return listRows.find((list) => list.id === statement.values[0]) ?? null;
+            }
+            throw new Error(`Consulta inesperada: ${sql}`);
+          },
+        };
+        return statement;
+      },
+      batch: async (statements: Array<{ sql: string; values: unknown[] }>) =>
+        statements.map((statement) => {
+          if (statement.sql !== 'DELETE FROM price_lists WHERE id = ?') {
+            throw new Error(`Borrado inesperado: ${statement.sql}`);
+          }
+          const rowIndex = listRows.findIndex((list) => list.id === statement.values[0]);
+          if (rowIndex === -1) return { meta: { changes: 0 } };
+          listRows.splice(rowIndex, 1);
+          return { meta: { changes: 1 } };
+        }),
+    } as unknown as D1Database;
+    const env = createMockEnv();
+    env.DB = db;
+
+    const res = await app.request(
+      '/api/lists/older-list',
+      {
+        method: 'DELETE',
+        headers: {
+          Origin: 'https://ferresur-web.pages.dev',
+          'X-Admin-Token': 'secreto-test',
+        },
+      },
+      env
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://ferresur-web.pages.dev');
+    expect(await res.json()).toMatchObject({ ok: true, data: { deletedId: 'older-list' } });
+    expect(listRows.map((list) => list.id)).toEqual(['newer-list']);
   });
 
   it('expone públicamente el catálogo de parsers disponibles en GET /api/lists/parsers', async () => {

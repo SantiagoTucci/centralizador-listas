@@ -19,6 +19,7 @@ import { ListsRepository } from '../repositories/lists.repository';
 import { SuppliersRepository } from '../repositories/suppliers.repository';
 import { downloadExcelFromGoogleDrive } from '../services/googleDrive.service';
 import { archiveOriginalExcelInR2, deleteArchivedExcelFromR2 } from '../services/r2Storage.service';
+import { getD1QuotaErrorMessage } from '../utils/d1Errors';
 import { jsonError, jsonOk } from '../utils/httpResponse';
 
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -671,15 +672,28 @@ export async function deleteListHandler(c: Context<{ Bindings: Env }>) {
     return jsonError(c, 'Falta el identificador de la lista.', 400);
   }
 
-  const listsRepo = new ListsRepository(c.env.DB);
-  const existing = await listsRepo.findById(id);
+  try {
+    const listsRepo = new ListsRepository(c.env.DB);
+    const existing = await listsRepo.findById(id);
 
-  if (!existing) {
-    return jsonError(c, 'La lista no existe.', 404);
+    if (!existing) {
+      return jsonError(c, 'La lista no existe.', 404);
+    }
+
+    if (!(await listsRepo.deleteList(id))) {
+      return jsonError(c, 'La lista ya no existe o fue eliminada.', 404);
+    }
+
+    await deleteArchivedExcelFromR2(c.env.FILES_BUCKET, existing.r2ObjectKey);
+    return jsonOk(c, { deletedId: id });
+  } catch (error) {
+    console.error(`[DELETE /api/lists/${id}] No se pudo eliminar la lista:`, error);
+    const quotaMessage = getD1QuotaErrorMessage(error);
+    return jsonError(
+      c,
+      quotaMessage ??
+        'No se pudo eliminar la lista. Intentá nuevamente; si el problema continúa, consultá los logs del Worker.',
+      quotaMessage ? 503 : 500
+    );
   }
-
-  await deleteArchivedExcelFromR2(c.env.FILES_BUCKET, existing.r2ObjectKey);
-  await listsRepo.deleteList(id);
-
-  return jsonOk(c, { deletedId: id });
 }

@@ -14,6 +14,8 @@ import { buildProductSearchQuery } from '../search/productSearch';
 
 const PRODUCT_INSERT_CHUNK_SIZE = 18;
 const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
+const DELETE_CHUNK_SIZE = 500;
+const MAX_D1_BATCH_STATEMENTS = 100;
 
 interface PriceListJoinedRow {
   id: string;
@@ -584,13 +586,40 @@ export class ListsRepository {
 
   async deleteList(id: string): Promise<boolean> {
     const statements = [
-      this.db.prepare('DELETE FROM price_items WHERE list_id = ?').bind(id),
-      this.db.prepare('DELETE FROM products WHERE list_id = ?').bind(id),
+      ...(await this.getListDeleteStatements('price_items', id)),
+      ...(await this.getListDeleteStatements('products', id)),
       this.db.prepare('DELETE FROM price_lists WHERE id = ?').bind(id),
     ];
-    const results = await this.db.batch(statements);
-    const listDeleteMeta = results[2]?.meta;
+
+    let listDeleteMeta: D1Meta | undefined;
+    for (let offset = 0; offset < statements.length; offset += MAX_D1_BATCH_STATEMENTS) {
+      const results = await this.db.batch(
+        statements.slice(offset, offset + MAX_D1_BATCH_STATEMENTS)
+      );
+      if (offset + MAX_D1_BATCH_STATEMENTS >= statements.length) {
+        listDeleteMeta = results[results.length - 1]?.meta;
+      }
+    }
     return Boolean(listDeleteMeta && (listDeleteMeta.changes ?? 0) > 0);
+  }
+
+  private async getListDeleteStatements(
+    table: 'price_items' | 'products',
+    listId: string
+  ): Promise<D1PreparedStatement[]> {
+    const count = await this.db
+      .prepare(`SELECT COUNT(*) AS row_count FROM ${table} WHERE list_id = ?`)
+      .bind(listId)
+      .first<{ row_count: number }>();
+    const statementCount = Math.ceil(Number(count?.row_count ?? 0) / DELETE_CHUNK_SIZE);
+    const statement = `DELETE FROM ${table}
+      WHERE rowid IN (
+        SELECT rowid FROM ${table} WHERE list_id = ? LIMIT ?
+      )`;
+
+    return Array.from({ length: statementCount }, () =>
+      this.db.prepare(statement).bind(listId, DELETE_CHUNK_SIZE)
+    );
   }
 
   async findProductsByList(params: {
