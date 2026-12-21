@@ -304,13 +304,13 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
           },
           run: async () => {
             if (
-              /^DELETE FROM products\s+WHERE rowid IN \(\s*SELECT rowid FROM products WHERE list_id = \? LIMIT 200\s*\)/.test(
+              /^DELETE FROM products\s+WHERE rowid IN \(\s*SELECT rowid FROM products WHERE list_id = \? LIMIT 150\s*\)/.test(
                 sql
               )
             ) {
               const matching = products
                 .filter((product) => product.listId === statement.values[0])
-                .slice(0, 200);
+                .slice(0, 150);
               const matchingIds = new Set(matching.map((product) => product.id));
               products.splice(
                 0,
@@ -356,13 +356,13 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
         data: { deleted: boolean; remaining: number };
       };
       expect(body.ok).toBe(true);
-      remaining = Math.max(remaining - 200, 0);
+      remaining = Math.max(remaining - 150, 0);
       deleted = remaining === 0;
       expect(body.data).toEqual({ deleted, remaining });
       requests += 1;
     }
 
-    expect(requests).toBe(28);
+    expect(requests).toBe(37);
     expect(products).toEqual([{ id: 'newer-product', listId: 'newer-list' }]);
     expect(listRows.map((list) => list.id)).toEqual(['newer-list']);
 
@@ -409,6 +409,41 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
         '[DELETE /api/lists/list-1] No se pudo eliminar la lista:',
         expect.any(Error)
       );
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
+  it.each([
+    'D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.',
+    'D1_ERROR: Too many resources consumed',
+  ])('devuelve 503 y conserva el error de D1 sobrecargado: %s', async (d1Message) => {
+    const env = createMockEnv();
+    env.DB = {
+      prepare: () => {
+        throw new Error(d1Message);
+      },
+    } as unknown as D1Database;
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const res = await app.request(
+        '/api/lists/list-1',
+        {
+          method: 'DELETE',
+          headers: { 'X-Admin-Token': 'secreto-test' },
+        },
+        env
+      );
+      const body = (await res.json()) as {
+        ok: boolean;
+        error: { message: string; details: { cause: string } };
+      };
+
+      expect(res.status).toBe(503);
+      expect(body.ok).toBe(false);
+      expect(body.error.message).toContain(d1Message);
+      expect(body.error.details.cause).toBe(d1Message);
     } finally {
       errorLog.mockRestore();
     }

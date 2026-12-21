@@ -62,7 +62,7 @@ function createDatabaseMock() {
         },
         async run() {
           if (
-            !/^DELETE FROM products\s+WHERE rowid IN \(\s*SELECT rowid FROM products WHERE list_id = \? LIMIT 200\s*\)/.test(
+            !/^DELETE FROM products\s+WHERE rowid IN \(\s*SELECT rowid FROM products WHERE list_id = \? LIMIT 150\s*\)/.test(
               sql
             ) &&
             sql !== 'DELETE FROM price_lists WHERE id = ?'
@@ -77,7 +77,7 @@ function createDatabaseMock() {
           }
 
           const listId = String(statement.values[0]);
-          const matchingRows = products.filter((row) => row.listId === listId).slice(0, 200);
+          const matchingRows = products.filter((row) => row.listId === listId).slice(0, 150);
           const matchingIds = new Set(matchingRows.map((row) => row.id));
           products.splice(
             0,
@@ -109,7 +109,7 @@ function createDatabaseMock() {
 }
 
 describe('ListsRepository.deleteList', () => {
-  it('borra como máximo 200 productos por paso y conserva listas homónimas', async () => {
+  it('borra como máximo 150 productos por paso y conserva listas homónimas', async () => {
     const fixture = createDatabaseMock();
     const repository = new ListsRepository(fixture.database);
 
@@ -118,17 +118,17 @@ describe('ListsRepository.deleteList', () => {
     while (!result.deleted) {
       result = await repository.deleteListBatch('older-list');
       steps += 1;
-      expect(result.remaining).toBe(Math.max(5505 - steps * 200, 0));
+      expect(result.remaining).toBe(Math.max(5505 - steps * 150, 0));
       expect(result.deleted).toBe(result.remaining === 0);
     }
 
-    expect(steps).toBe(28);
+    expect(steps).toBe(37);
     expect(fixture.lists.map((list) => list.id)).toEqual(['newer-list']);
     expect(fixture.products.map((product) => product.id)).toEqual(['newer-product']);
     expect(fixture.priceItems.map((price) => price.id)).toEqual(['newer-price']);
     expect([...fixture.searchIndex]).toEqual(['newer-product']);
     expect(fixture.deletedRowCounts.reduce((sum, count) => sum + count, 0)).toBe(5505);
-    expect(fixture.deletedRowCounts.every((count) => count <= 200)).toBe(true);
+    expect(fixture.deletedRowCounts.every((count) => count <= 150)).toBe(true);
 
     const alreadyDeleted = await repository.deleteListBatch('older-list');
     expect(alreadyDeleted).toEqual({ deleted: true, remaining: 0 });

@@ -21,6 +21,16 @@ const getResponseCache = new Map<string, { expiresAt: number; value: unknown }>(
 const inFlightGetRequests = new Map<string, Promise<unknown>>();
 let getCacheGeneration = 0;
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 export function getStoredAdminToken(): string {
   return sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '';
 }
@@ -97,7 +107,7 @@ async function performJsonRequest<T>(path: string, init?: RequestInit): Promise<
     const message =
       (payload && !payload.ok && payload.error?.message) ||
       `Error de comunicación con la API (${res.status})`;
-    throw new Error(message);
+    throw new ApiRequestError(message, res.status);
   }
 
   return payload.data;

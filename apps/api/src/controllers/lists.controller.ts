@@ -686,11 +686,12 @@ export async function deleteListHandler(c: Context<{ Bindings: Env }>) {
     console.error(`[DELETE /api/lists/${id}] No se pudo eliminar la lista:`, error);
     const errorMessage = error instanceof Error ? error.message : String(error);
     const quotaMessage = getD1QuotaErrorMessage(error);
+    const overloaded = /overloaded|too many resources/i.test(errorMessage);
     return jsonError(
       c,
       quotaMessage ??
         `No se pudo eliminar la lista: ${errorMessage}`,
-      quotaMessage ? 503 : 500,
+      quotaMessage || overloaded ? 503 : 500,
       { cause: errorMessage }
     );
   }

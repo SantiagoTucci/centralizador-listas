@@ -18,6 +18,7 @@ import { Link } from 'react-router-dom';
 import { CloudflareUsageCard } from '../components/CloudflareUsageCard';
 import { ImportPreviewPanel } from '../components/ImportPreviewPanel';
 import { apiService, getStoredAdminToken, setStoredAdminToken } from '../services/api';
+import { deleteListIncrementally } from '../services/listDeletion';
 import type {
   CloudflareUsage,
   CustomColumnMapping,
@@ -83,6 +84,7 @@ export function AdminPage() {
   const [savingListName, setSavingListName] = useState(false);
   const [deletingListId, setDeletingListId] = useState<string | null>(null);
   const [deletingRemaining, setDeletingRemaining] = useState<number | null>(null);
+  const [deletingWaitingForD1, setDeletingWaitingForD1] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -503,13 +505,17 @@ export function AdminPage() {
     try {
       setDeletingListId(list.id);
       setDeletingRemaining(list.itemCount);
+      setDeletingWaitingForD1(false);
       setFeedback(null);
-      let result = await apiService.deleteList(list.id);
-      setDeletingRemaining(result.remaining);
-      while (!result.deleted) {
-        result = await apiService.deleteList(list.id);
-        setDeletingRemaining(result.remaining);
-      }
+      await deleteListIncrementally(
+        list.id,
+        list.itemCount,
+        apiService.deleteList,
+        (remaining, waiting) => {
+          setDeletingRemaining(remaining);
+          setDeletingWaitingForD1(waiting);
+        }
+      );
       if (await loadAdminResources()) {
         setFeedback({ type: 'success', text: `Lista "${list.name}" eliminada.` });
       }
@@ -522,6 +528,7 @@ export function AdminPage() {
       });
     } finally {
       setDeletingListId(null);
+      setDeletingWaitingForD1(false);
     }
   };
 
@@ -610,7 +617,8 @@ export function AdminPage() {
           role="status"
           className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm font-medium text-blue-900"
         >
-          Eliminando lista… faltan {deletingRemaining.toLocaleString('es-AR')} productos.
+          Eliminando lista… faltan {deletingRemaining.toLocaleString('es-AR')} productos
+          {deletingWaitingForD1 ? ' (esperando a D1...)' : '.'}
         </p>
       )}
 

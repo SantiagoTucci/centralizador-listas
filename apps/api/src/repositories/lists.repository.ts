@@ -14,7 +14,7 @@ import { buildProductSearchQuery } from '../search/productSearch';
 
 const PRODUCT_INSERT_CHUNK_SIZE = 18;
 const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
-const DELETE_CHUNK_SIZE = 200;
+const DELETE_CHUNK_SIZE = 150;
 
 interface PriceListJoinedRow {
   id: string;
