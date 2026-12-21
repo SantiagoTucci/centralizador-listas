@@ -17,6 +17,7 @@ function createDatabaseMock() {
   const searchIndex = new Set<string>();
   const batchSizes: number[] = [];
   const deletedRowCounts: number[] = [];
+  const deleteQueries: string[] = [];
 
   for (let index = 0; index < 5505; index += 1) {
     const id = `older-product-${index}`;
@@ -51,6 +52,7 @@ function createDatabaseMock() {
       batchSizes.push(statements.length);
       return statements.map(({ sql, values }) => {
         const table = sql.match(/DELETE FROM (price_items|products|price_lists)/)?.[1];
+        if (table === 'price_items' || table === 'products') deleteQueries.push(sql);
         if (table === 'price_lists') {
           const before = lists.length;
           const listIndex = lists.findIndex((list) => list.id === values[0]);
@@ -63,7 +65,7 @@ function createDatabaseMock() {
         }
         const rows = table === 'price_items' ? priceItems : products;
         const listId = String(values[0]);
-        const limit = Number(values[1]);
+        const limit = Number(sql.match(/LIMIT (\d+)/)?.[1]);
         const matchingRows = rows.filter((row) => row.listId === listId).slice(0, limit);
         const matchingIds = new Set(matchingRows.map((row) => row.id));
         const remainingRows = rows.filter((row) => !matchingIds.has(row.id));
@@ -85,6 +87,7 @@ function createDatabaseMock() {
     searchIndex,
     batchSizes,
     deletedRowCounts,
+    deleteQueries,
   };
 }
 
@@ -101,7 +104,17 @@ describe('ListsRepository.deleteList', () => {
     expect(fixture.priceItems.map((price) => price.id)).toEqual(['newer-price']);
     expect([...fixture.searchIndex]).toEqual(['newer-product']);
     expect(fixture.deletedRowCounts.reduce((sum, count) => sum + count, 0)).toBe(11_010);
-    expect(fixture.deletedRowCounts.every((count) => count <= 500)).toBe(true);
+    expect(fixture.deletedRowCounts.every((count) => count <= 200)).toBe(true);
     expect(fixture.batchSizes.every((size) => size <= 100)).toBe(true);
+    expect(fixture.deleteQueries).toContain(
+      'DELETE FROM products\n      WHERE rowid IN (\n        SELECT rowid FROM products WHERE list_id = ? LIMIT 200\n      )'
+    );
+    expect(
+      fixture.deleteQueries.every((sql) =>
+        /^DELETE FROM (price_items|products)\s+WHERE rowid IN \(\s*SELECT rowid FROM \1 WHERE list_id = \? LIMIT 200\s*\)/.test(
+          sql
+        )
+      )
+    ).toBe(true);
   });
 });

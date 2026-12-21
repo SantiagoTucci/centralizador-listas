@@ -14,7 +14,7 @@ import { buildProductSearchQuery } from '../search/productSearch';
 
 const PRODUCT_INSERT_CHUNK_SIZE = 18;
 const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
-const DELETE_CHUNK_SIZE = 500;
+const DELETE_CHUNK_SIZE = 200;
 const MAX_D1_BATCH_STATEMENTS = 100;
 
 interface PriceListJoinedRow {
@@ -614,11 +614,11 @@ export class ListsRepository {
     const statementCount = Math.ceil(Number(count?.row_count ?? 0) / DELETE_CHUNK_SIZE);
     const statement = `DELETE FROM ${table}
       WHERE rowid IN (
-        SELECT rowid FROM ${table} WHERE list_id = ? LIMIT ?
+        SELECT rowid FROM ${table} WHERE list_id = ? LIMIT ${DELETE_CHUNK_SIZE}
       )`;
 
     return Array.from({ length: statementCount }, () =>
-      this.db.prepare(statement).bind(listId, DELETE_CHUNK_SIZE)
+      this.db.prepare(statement).bind(listId)
     );
   }
 

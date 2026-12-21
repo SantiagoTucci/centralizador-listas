@@ -688,12 +688,14 @@ export async function deleteListHandler(c: Context<{ Bindings: Env }>) {
     return jsonOk(c, { deletedId: id });
   } catch (error) {
     console.error(`[DELETE /api/lists/${id}] No se pudo eliminar la lista:`, error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
     const quotaMessage = getD1QuotaErrorMessage(error);
     return jsonError(
       c,
       quotaMessage ??
-        'No se pudo eliminar la lista. Intentá nuevamente; si el problema continúa, consultá los logs del Worker.',
-      quotaMessage ? 503 : 500
+        `No se pudo eliminar la lista: ${errorMessage}`,
+      quotaMessage ? 503 : 500,
+      { cause: errorMessage }
     );
   }
 }

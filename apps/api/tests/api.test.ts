@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import app from '../src/index';
 import type { Env } from '../src/types';
 
@@ -319,6 +319,43 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://ferresur-web.pages.dev');
     expect(await res.json()).toMatchObject({ ok: true, data: { deletedId: 'older-list' } });
     expect(listRows.map((list) => list.id)).toEqual(['newer-list']);
+  });
+
+  it('devuelve y registra el error real de D1 en la ruta autenticada de borrado', async () => {
+    const d1Message = 'D1_ERROR: SQLITE_CORRUPT_VTAB';
+    const env = createMockEnv();
+    env.DB = {
+      prepare: () => {
+        throw new Error(d1Message);
+      },
+    } as unknown as D1Database;
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const res = await app.request(
+        '/api/lists/list-1',
+        {
+          method: 'DELETE',
+          headers: { 'X-Admin-Token': 'secreto-test' },
+        },
+        env
+      );
+      const body = (await res.json()) as {
+        ok: boolean;
+        error: { message: string; details: { cause: string } };
+      };
+
+      expect(res.status).toBe(500);
+      expect(body.ok).toBe(false);
+      expect(body.error.message).toContain(d1Message);
+      expect(body.error.details.cause).toBe(d1Message);
+      expect(errorLog).toHaveBeenCalledWith(
+        '[DELETE /api/lists/list-1] No se pudo eliminar la lista:',
+        expect.any(Error)
+      );
+    } finally {
+      errorLog.mockRestore();
+    }
   });
 
   it('expone públicamente el catálogo de parsers disponibles en GET /api/lists/parsers', async () => {
