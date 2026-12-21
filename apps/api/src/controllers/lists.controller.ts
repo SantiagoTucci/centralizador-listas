@@ -674,18 +674,14 @@ export async function deleteListHandler(c: Context<{ Bindings: Env }>) {
 
   try {
     const listsRepo = new ListsRepository(c.env.DB);
-    const existing = await listsRepo.findById(id);
+    const existing = await listsRepo.findR2ObjectKeyById(id);
+    if (!existing) return jsonOk(c, { deleted: true, remaining: 0 });
 
-    if (!existing) {
-      return jsonError(c, 'La lista no existe.', 404);
+    const result = await listsRepo.deleteListBatch(id);
+    if (result.deleted) {
+      await deleteArchivedExcelFromR2(c.env.FILES_BUCKET, existing.r2ObjectKey);
     }
-
-    if (!(await listsRepo.deleteList(id))) {
-      return jsonError(c, 'La lista ya no existe o fue eliminada.', 404);
-    }
-
-    await deleteArchivedExcelFromR2(c.env.FILES_BUCKET, existing.r2ObjectKey);
-    return jsonOk(c, { deletedId: id });
+    return jsonOk(c, result);
   } catch (error) {
     console.error(`[DELETE /api/lists/${id}] No se pudo eliminar la lista:`, error);
     const errorMessage = error instanceof Error ? error.message : String(error);

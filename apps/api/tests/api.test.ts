@@ -270,6 +270,13 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
         created_at: '2026-12-21T16:29:00.000Z',
       },
     ];
+    const products = [
+      ...Array.from({ length: 5505 }, (_, index) => ({
+        id: `older-product-${index}`,
+        listId: 'older-list',
+      })),
+      { id: 'newer-product', listId: 'newer-list' },
+    ];
     const db = {
       prepare: (sql: string) => {
         const statement = {
@@ -280,45 +287,94 @@ describe('Seguridad y rutas básicas de Ferresur API', () => {
             return statement;
           },
           first: async () => {
-            if (sql.includes('COUNT(*) AS row_count')) return { row_count: 0 };
+            if (sql === 'SELECT r2_object_key FROM price_lists WHERE id = ?') {
+              const exists = listRows.some((list) => list.id === statement.values[0]);
+              return exists ? { r2_object_key: null } : null;
+            }
+            if (sql === 'SELECT COUNT(*) AS row_count FROM products WHERE list_id = ?') {
+              return {
+                row_count: products.filter((product) => product.listId === statement.values[0])
+                  .length,
+              };
+            }
             if (sql.includes('FROM price_lists pl') && sql.includes('WHERE pl.id = ?')) {
               return listRows.find((list) => list.id === statement.values[0]) ?? null;
             }
             throw new Error(`Consulta inesperada: ${sql}`);
           },
+          run: async () => {
+            if (
+              /^DELETE FROM products\s+WHERE rowid IN \(\s*SELECT rowid FROM products WHERE list_id = \? LIMIT 200\s*\)/.test(
+                sql
+              )
+            ) {
+              const matching = products
+                .filter((product) => product.listId === statement.values[0])
+                .slice(0, 200);
+              const matchingIds = new Set(matching.map((product) => product.id));
+              products.splice(
+                0,
+                products.length,
+                ...products.filter((product) => !matchingIds.has(product.id))
+              );
+              return { meta: { changes: matching.length } };
+            }
+            if (sql === 'DELETE FROM price_lists WHERE id = ?') {
+              const index = listRows.findIndex((list) => list.id === statement.values[0]);
+              if (index === -1) return { meta: { changes: 0 } };
+              listRows.splice(index, 1);
+              return { meta: { changes: 1 } };
+            }
+            throw new Error(`Borrado inesperado: ${sql}`);
+          },
         };
         return statement;
       },
-      batch: async (statements: Array<{ sql: string; values: unknown[] }>) =>
-        statements.map((statement) => {
-          if (statement.sql !== 'DELETE FROM price_lists WHERE id = ?') {
-            throw new Error(`Borrado inesperado: ${statement.sql}`);
-          }
-          const rowIndex = listRows.findIndex((list) => list.id === statement.values[0]);
-          if (rowIndex === -1) return { meta: { changes: 0 } };
-          listRows.splice(rowIndex, 1);
-          return { meta: { changes: 1 } };
-        }),
     } as unknown as D1Database;
     const env = createMockEnv();
     env.DB = db;
 
-    const res = await app.request(
-      '/api/lists/older-list',
-      {
-        method: 'DELETE',
-        headers: {
-          Origin: 'https://ferresur-web.pages.dev',
-          'X-Admin-Token': 'secreto-test',
+    let remaining = 5505;
+    let deleted = false;
+    let requests = 0;
+    while (!deleted) {
+      const res = await app.request(
+        '/api/lists/older-list',
+        {
+          method: 'DELETE',
+          headers: {
+            Origin: 'https://ferresur-web.pages.dev',
+            'X-Admin-Token': 'secreto-test',
+          },
         },
-      },
+        env
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://ferresur-web.pages.dev');
+      const body = (await res.json()) as {
+        ok: boolean;
+        data: { deleted: boolean; remaining: number };
+      };
+      expect(body.ok).toBe(true);
+      remaining = Math.max(remaining - 200, 0);
+      deleted = remaining === 0;
+      expect(body.data).toEqual({ deleted, remaining });
+      requests += 1;
+    }
+
+    expect(requests).toBe(28);
+    expect(products).toEqual([{ id: 'newer-product', listId: 'newer-list' }]);
+    expect(listRows.map((list) => list.id)).toEqual(['newer-list']);
+
+    const retry = await app.request(
+      '/api/lists/older-list',
+      { method: 'DELETE', headers: { 'X-Admin-Token': 'secreto-test' } },
       env
     );
-
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://ferresur-web.pages.dev');
-    expect(await res.json()).toMatchObject({ ok: true, data: { deletedId: 'older-list' } });
-    expect(listRows.map((list) => list.id)).toEqual(['newer-list']);
+    expect(await retry.json()).toMatchObject({
+      ok: true,
+      data: { deleted: true, remaining: 0 },
+    });
   });
 
   it('devuelve y registra el error real de D1 en la ruta autenticada de borrado', async () => {

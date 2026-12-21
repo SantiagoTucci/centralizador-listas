@@ -304,7 +304,10 @@ export const apiService = {
     }),
 
   deleteList: (listId: string) =>
-    requestJson<{ deletedId: string }>(`/lists/${encodeURIComponent(listId)}`, {
-      method: 'DELETE',
-    }),
+    requestJson<{ deleted: boolean; remaining: number }>(
+      `/lists/${encodeURIComponent(listId)}`,
+      {
+        method: 'DELETE',
+      }
+    ),
 };

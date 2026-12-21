@@ -15,7 +15,6 @@ import { buildProductSearchQuery } from '../search/productSearch';
 const PRODUCT_INSERT_CHUNK_SIZE = 18;
 const PRICE_ITEM_INSERT_CHUNK_SIZE = 9;
 const DELETE_CHUNK_SIZE = 200;
-const MAX_D1_BATCH_STATEMENTS = 100;
 
 interface PriceListJoinedRow {
   id: string;
@@ -202,6 +201,14 @@ export class ListsRepository {
       ...mapPriceList(row),
       r2ObjectKey: row.r2_object_key ?? null,
     };
+  }
+
+  async findR2ObjectKeyById(id: string): Promise<{ r2ObjectKey: string | null } | null> {
+    const row = await this.db
+      .prepare('SELECT r2_object_key FROM price_lists WHERE id = ?')
+      .bind(id)
+      .first<{ r2_object_key: string | null }>();
+    return row ? { r2ObjectKey: row.r2_object_key ?? null } : null;
   }
 
   async createMetadata(params: {
@@ -584,42 +591,30 @@ export class ListsRepository {
     }
   }
 
-  async deleteList(id: string): Promise<boolean> {
-    const statements = [
-      ...(await this.getListDeleteStatements('price_items', id)),
-      ...(await this.getListDeleteStatements('products', id)),
-      this.db.prepare('DELETE FROM price_lists WHERE id = ?').bind(id),
-    ];
+  async deleteListBatch(id: string): Promise<{ deleted: boolean; remaining: number }> {
+    await this.db
+      .prepare(
+        `DELETE FROM products
+         WHERE rowid IN (
+           SELECT rowid FROM products WHERE list_id = ? LIMIT ${DELETE_CHUNK_SIZE}
+         )`
+      )
+      .bind(id)
+      .run();
+    const remaining = await this.countProductsByList(id);
 
-    let listDeleteMeta: D1Meta | undefined;
-    for (let offset = 0; offset < statements.length; offset += MAX_D1_BATCH_STATEMENTS) {
-      const results = await this.db.batch(
-        statements.slice(offset, offset + MAX_D1_BATCH_STATEMENTS)
-      );
-      if (offset + MAX_D1_BATCH_STATEMENTS >= statements.length) {
-        listDeleteMeta = results[results.length - 1]?.meta;
-      }
-    }
-    return Boolean(listDeleteMeta && (listDeleteMeta.changes ?? 0) > 0);
+    if (remaining > 0) return { deleted: false, remaining };
+
+    await this.db.prepare('DELETE FROM price_lists WHERE id = ?').bind(id).run();
+    return { deleted: true, remaining: 0 };
   }
 
-  private async getListDeleteStatements(
-    table: 'price_items' | 'products',
-    listId: string
-  ): Promise<D1PreparedStatement[]> {
-    const count = await this.db
-      .prepare(`SELECT COUNT(*) AS row_count FROM ${table} WHERE list_id = ?`)
+  private async countProductsByList(listId: string): Promise<number> {
+    const result = await this.db
+      .prepare('SELECT COUNT(*) AS row_count FROM products WHERE list_id = ?')
       .bind(listId)
       .first<{ row_count: number }>();
-    const statementCount = Math.ceil(Number(count?.row_count ?? 0) / DELETE_CHUNK_SIZE);
-    const statement = `DELETE FROM ${table}
-      WHERE rowid IN (
-        SELECT rowid FROM ${table} WHERE list_id = ? LIMIT ${DELETE_CHUNK_SIZE}
-      )`;
-
-    return Array.from({ length: statementCount }, () =>
-      this.db.prepare(statement).bind(listId)
-    );
+    return Number(result?.row_count ?? 0);
   }
 
   async findProductsByList(params: {

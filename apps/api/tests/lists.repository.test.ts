@@ -5,6 +5,7 @@ interface TestRow {
   id: string;
   listId: string;
   name: string;
+  productId?: string;
 }
 
 function createDatabaseMock() {
@@ -15,18 +16,26 @@ function createDatabaseMock() {
   const products: TestRow[] = [];
   const priceItems: TestRow[] = [];
   const searchIndex = new Set<string>();
-  const batchSizes: number[] = [];
   const deletedRowCounts: number[] = [];
-  const deleteQueries: string[] = [];
 
   for (let index = 0; index < 5505; index += 1) {
     const id = `older-product-${index}`;
     products.push({ id, listId: 'older-list', name: `Product ${index}` });
-    priceItems.push({ id: `older-price-${index}`, listId: 'older-list', name: `Product ${index}` });
+    priceItems.push({
+      id: `older-price-${index}`,
+      listId: 'older-list',
+      name: `Product ${index}`,
+      productId: id,
+    });
     searchIndex.add(id);
   }
   products.push({ id: 'newer-product', listId: 'newer-list', name: 'Keep this product' });
-  priceItems.push({ id: 'newer-price', listId: 'newer-list', name: 'Keep this product' });
+  priceItems.push({
+    id: 'newer-price',
+    listId: 'newer-list',
+    name: 'Keep this product',
+    productId: 'newer-product',
+  });
   searchIndex.add('newer-product');
 
   const database = {
@@ -39,43 +48,53 @@ function createDatabaseMock() {
           return statement;
         },
         async first() {
-          const table = sql.match(/FROM (price_items|products) WHERE list_id/)?.[1];
-          if (!table) throw new Error(`Unexpected first query: ${sql}`);
-          const rows = table === 'price_items' ? priceItems : products;
-          const count = rows.filter((row) => row.listId === statement.values[0]).length;
-          return { row_count: count };
+          if (sql === 'SELECT r2_object_key FROM price_lists WHERE id = ?') {
+            return lists.some((list) => list.id === statement.values[0])
+              ? { r2_object_key: null }
+              : null;
+          }
+          if (sql === 'SELECT COUNT(*) AS row_count FROM products WHERE list_id = ?') {
+            return {
+              row_count: products.filter((row) => row.listId === statement.values[0]).length,
+            };
+          }
+          throw new Error(`Unexpected first query: ${sql}`);
+        },
+        async run() {
+          if (
+            !/^DELETE FROM products\s+WHERE rowid IN \(\s*SELECT rowid FROM products WHERE list_id = \? LIMIT 200\s*\)/.test(
+              sql
+            ) &&
+            sql !== 'DELETE FROM price_lists WHERE id = ?'
+          ) {
+            throw new Error(`Unexpected delete statement: ${sql}`);
+          }
+          if (sql === 'DELETE FROM price_lists WHERE id = ?') {
+            const listIndex = lists.findIndex((list) => list.id === statement.values[0]);
+            if (listIndex === -1) return { meta: { changes: 0 } };
+            lists.splice(listIndex, 1);
+            return { meta: { changes: 1 } };
+          }
+
+          const listId = String(statement.values[0]);
+          const matchingRows = products.filter((row) => row.listId === listId).slice(0, 200);
+          const matchingIds = new Set(matchingRows.map((row) => row.id));
+          products.splice(
+            0,
+            products.length,
+            ...products.filter((row) => !matchingIds.has(row.id))
+          );
+          priceItems.splice(
+            0,
+            priceItems.length,
+            ...priceItems.filter((row) => !row.productId || !matchingIds.has(row.productId))
+          );
+          for (const row of matchingRows) searchIndex.delete(row.id);
+          deletedRowCounts.push(matchingRows.length);
+          return { meta: { changes: matchingRows.length } };
         },
       };
       return statement;
-    },
-    async batch(statements: Array<{ sql: string; values: unknown[] }>) {
-      batchSizes.push(statements.length);
-      return statements.map(({ sql, values }) => {
-        const table = sql.match(/DELETE FROM (price_items|products|price_lists)/)?.[1];
-        if (table === 'price_items' || table === 'products') deleteQueries.push(sql);
-        if (table === 'price_lists') {
-          const before = lists.length;
-          const listIndex = lists.findIndex((list) => list.id === values[0]);
-          if (listIndex !== -1) lists.splice(listIndex, 1);
-          return { meta: { changes: before - lists.length } };
-        }
-
-        if (table !== 'price_items' && table !== 'products') {
-          throw new Error(`Unexpected delete statement: ${sql}`);
-        }
-        const rows = table === 'price_items' ? priceItems : products;
-        const listId = String(values[0]);
-        const limit = Number(sql.match(/LIMIT (\d+)/)?.[1]);
-        const matchingRows = rows.filter((row) => row.listId === listId).slice(0, limit);
-        const matchingIds = new Set(matchingRows.map((row) => row.id));
-        const remainingRows = rows.filter((row) => !matchingIds.has(row.id));
-        rows.splice(0, rows.length, ...remainingRows);
-        if (table === 'products') {
-          for (const row of matchingRows) searchIndex.delete(row.id);
-        }
-        deletedRowCounts.push(matchingRows.length);
-        return { meta: { changes: matchingRows.length } };
-      });
     },
   };
 
@@ -85,36 +104,33 @@ function createDatabaseMock() {
     products,
     priceItems,
     searchIndex,
-    batchSizes,
     deletedRowCounts,
-    deleteQueries,
   };
 }
 
 describe('ListsRepository.deleteList', () => {
-  it('borra productos, precios e índice de búsqueda en lotes y conserva listas homónimas', async () => {
+  it('borra como máximo 200 productos por paso y conserva listas homónimas', async () => {
     const fixture = createDatabaseMock();
     const repository = new ListsRepository(fixture.database);
 
-    const deleted = await repository.deleteList('older-list');
+    let result = { deleted: false, remaining: 5505 };
+    let steps = 0;
+    while (!result.deleted) {
+      result = await repository.deleteListBatch('older-list');
+      steps += 1;
+      expect(result.remaining).toBe(Math.max(5505 - steps * 200, 0));
+      expect(result.deleted).toBe(result.remaining === 0);
+    }
 
-    expect(deleted).toBe(true);
+    expect(steps).toBe(28);
     expect(fixture.lists.map((list) => list.id)).toEqual(['newer-list']);
     expect(fixture.products.map((product) => product.id)).toEqual(['newer-product']);
     expect(fixture.priceItems.map((price) => price.id)).toEqual(['newer-price']);
     expect([...fixture.searchIndex]).toEqual(['newer-product']);
-    expect(fixture.deletedRowCounts.reduce((sum, count) => sum + count, 0)).toBe(11_010);
+    expect(fixture.deletedRowCounts.reduce((sum, count) => sum + count, 0)).toBe(5505);
     expect(fixture.deletedRowCounts.every((count) => count <= 200)).toBe(true);
-    expect(fixture.batchSizes.every((size) => size <= 100)).toBe(true);
-    expect(fixture.deleteQueries).toContain(
-      'DELETE FROM products\n      WHERE rowid IN (\n        SELECT rowid FROM products WHERE list_id = ? LIMIT 200\n      )'
-    );
-    expect(
-      fixture.deleteQueries.every((sql) =>
-        /^DELETE FROM (price_items|products)\s+WHERE rowid IN \(\s*SELECT rowid FROM \1 WHERE list_id = \? LIMIT 200\s*\)/.test(
-          sql
-        )
-      )
-    ).toBe(true);
+
+    const alreadyDeleted = await repository.deleteListBatch('older-list');
+    expect(alreadyDeleted).toEqual({ deleted: true, remaining: 0 });
   });
 });

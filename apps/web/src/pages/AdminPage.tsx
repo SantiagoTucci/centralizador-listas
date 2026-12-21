@@ -82,6 +82,7 @@ export function AdminPage() {
   const [editingListName, setEditingListName] = useState('');
   const [savingListName, setSavingListName] = useState(false);
   const [deletingListId, setDeletingListId] = useState<string | null>(null);
+  const [deletingRemaining, setDeletingRemaining] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -501,12 +502,20 @@ export function AdminPage() {
 
     try {
       setDeletingListId(list.id);
+      setDeletingRemaining(list.itemCount);
       setFeedback(null);
-      await apiService.deleteList(list.id);
+      let result = await apiService.deleteList(list.id);
+      setDeletingRemaining(result.remaining);
+      while (!result.deleted) {
+        result = await apiService.deleteList(list.id);
+        setDeletingRemaining(result.remaining);
+      }
       if (await loadAdminResources()) {
         setFeedback({ type: 'success', text: `Lista "${list.name}" eliminada.` });
       }
+      setDeletingRemaining(null);
     } catch (err) {
+      setDeletingRemaining(null);
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'No se pudo eliminar la lista.',
@@ -595,6 +604,14 @@ export function AdminPage() {
         >
           {feedback.text}
         </div>
+      )}
+      {deletingListId && deletingRemaining !== null && (
+        <p
+          role="status"
+          className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm font-medium text-blue-900"
+        >
+          Eliminando lista… faltan {deletingRemaining.toLocaleString('es-AR')} productos.
+        </p>
       )}
 
       <CloudflareUsageCard
