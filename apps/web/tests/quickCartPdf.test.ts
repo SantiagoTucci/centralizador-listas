@@ -3,10 +3,27 @@ import {
   buildQuickCartPdfContent,
   formatQuickCartPdfDate,
   getQuickCartPdfFilename,
+  QUICK_CART_PDF_COLUMNS,
+  QUICK_CART_PDF_LEGEND,
+  QUICK_CART_PDF_TOTAL_LABEL,
 } from '../src/lib/quickCartPdf';
 import type { QuickCartItem } from '../src/utils/quickCart';
 
 describe('presupuesto PDF de cuenta rápida', () => {
+  it('mantiene la estructura visible y las etiquetas del presupuesto', () => {
+    expect(QUICK_CART_PDF_COLUMNS).toEqual([
+      'Código',
+      'Producto / Descripción',
+      'Cant.',
+      'Precio Unit.',
+      'Subtotal',
+    ]);
+    expect(QUICK_CART_PDF_TOTAL_LABEL).toBe('Total');
+    expect(QUICK_CART_PDF_LEGEND).toBe(
+      'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.'
+    );
+  });
+
   it('prepara artículos, subtotales y totales por moneda usando solo datos de venta', () => {
     const items: (QuickCartItem & {
       cost: number;

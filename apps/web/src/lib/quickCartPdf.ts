@@ -9,6 +9,17 @@ const ORANGE: [number, number, number] = [249, 115, 22];
 
 type QuickCartPdfRow = [string, string, string, string, string];
 
+export const QUICK_CART_PDF_COLUMNS: QuickCartPdfRow = [
+  'Código',
+  'Producto / Descripción',
+  'Cant.',
+  'Precio Unit.',
+  'Subtotal',
+];
+export const QUICK_CART_PDF_TOTAL_LABEL = 'Total';
+export const QUICK_CART_PDF_LEGEND =
+  'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.';
+
 export function buildQuickCartPdfContent(items: QuickCartItem[]) {
   return {
     itemCount: getQuickCartItemCount(items),
@@ -51,27 +62,45 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     doc.rect(14, 8, 2, 18, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(19);
+    doc.setFontSize(21);
     doc.text('Ferresur', 21, 17);
-    doc.setFontSize(12);
+    doc.setFontSize(13);
     doc.text('PRESUPUESTO', pageWidth - 14, 14, { align: 'right' });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(10);
     doc.text(`Emisión: ${formatQuickCartPdfDate(emittedAt)}`, pageWidth - 14, 21, {
       align: 'right',
     });
+    doc.setFontSize(10);
     doc.text(`Cantidad de artículos: ${content.itemCount}`, 21, 25);
   };
 
   let lastTableY = 41;
   drawHeader();
   autoTable(doc, {
-    head: [['Código', 'Producto / Descripción', 'Cant.', 'Precio Unit.', 'Subtotal']],
+    head: [QUICK_CART_PDF_COLUMNS],
     body: content.rows,
     startY: 41,
     margin: { top: 41, right: 14, bottom: 22, left: 14 },
-    styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, textColor: NAVY },
-    headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold' },
+    styles: {
+      font: 'helvetica',
+      fontSize: 9,
+      cellPadding: { top: 3.2, right: 2.8, bottom: 3.2, left: 2.8 },
+      textColor: NAVY,
+      overflow: 'linebreak',
+      valign: 'middle',
+      lineColor: [226, 232, 240],
+      lineWidth: 0.1,
+    },
+    headStyles: {
+      fillColor: NAVY,
+      textColor: 255,
+      fontStyle: 'bold',
+      fontSize: 9,
+      cellPadding: { top: 3.5, right: 2.8, bottom: 3.5, left: 2.8 },
+      valign: 'middle',
+      lineColor: NAVY,
+    },
     alternateRowStyles: { fillColor: [248, 250, 252] },
     columnStyles: {
       0: { cellWidth: 25 },
@@ -99,12 +128,12 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
   doc.roundedRect(14, totalsTop, pageWidth - 28, totalsHeight, 2, 2, 'FD');
   doc.setTextColor(...NAVY);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('Total a cobrar', 19, totalsTop + 10);
+  doc.setFontSize(13);
+  doc.text(QUICK_CART_PDF_TOTAL_LABEL, 19, totalsTop + 10);
 
   if (content.totals.length === 1) {
     doc.setTextColor(5, 150, 105);
-    doc.setFontSize(14);
+    doc.setFontSize(16);
     doc.text(
       formatPrice(content.totals[0].amount, content.totals[0].currency),
       pageWidth - 19,
@@ -113,7 +142,7 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     );
   } else {
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(10);
     content.totals.forEach((total, index) => {
       const y = totalsTop + 10 + index * 7;
       if (index === 0) {
@@ -131,13 +160,9 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     doc.setDrawColor(226, 232, 240);
     doc.line(14, 281, pageWidth - 14, 281);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
+    doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
-    doc.text(
-      'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.',
-      14,
-      286
-    );
+    doc.text(QUICK_CART_PDF_LEGEND, 14, 286);
     doc.text(`Página ${page} de ${pageCount}`, pageWidth - 14, 286, { align: 'right' });
   }
 
