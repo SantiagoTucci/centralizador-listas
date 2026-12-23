@@ -16,6 +16,8 @@ export const QUICK_CART_PDF_COLUMNS: QuickCartPdfRow = [
   'Precio Unit.',
   'Subtotal',
 ];
+export const QUICK_CART_PDF_BUSINESS_NAME = 'Ferretería Ferresur';
+export const QUICK_CART_PDF_ADDRESS = 'Iriarte 305, Ituzaingó, Buenos Aires';
 export const QUICK_CART_PDF_TOTAL_LABEL = 'Total';
 export const QUICK_CART_PDF_LEGEND =
   'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.';
@@ -45,7 +47,7 @@ export function formatQuickCartPdfDate(date: Date): string {
 
 export function getQuickCartPdfFilename(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `Presupuesto-Ferresur-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+  return `Presupuesto-Ferreteria-Ferresur-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
     date.getDate()
   )}.pdf`;
 }
@@ -57,35 +59,41 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
 
   const drawHeader = () => {
     doc.setFillColor(...NAVY);
-    doc.rect(0, 0, pageWidth, 34, 'F');
+    doc.rect(0, 0, pageWidth, 38, 'F');
     doc.setFillColor(...ORANGE);
-    doc.rect(14, 8, 2, 18, 'F');
+    doc.rect(14, 8, 2, 22, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(21);
-    doc.text('Ferresur', 21, 17);
-    doc.setFontSize(13);
-    doc.text('PRESUPUESTO', pageWidth - 14, 14, { align: 'right' });
+    doc.setFontSize(22);
+    doc.text(QUICK_CART_PDF_BUSINESS_NAME, 21, 16);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
+    doc.text(QUICK_CART_PDF_ADDRESS, 21, 23);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text('PRESUPUESTO', pageWidth - 14, 14, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
     doc.text(`Emisión: ${formatQuickCartPdfDate(emittedAt)}`, pageWidth - 14, 21, {
       align: 'right',
     });
-    doc.setFontSize(10);
-    doc.text(`Cantidad de artículos: ${content.itemCount}`, 21, 25);
+    doc.setFontSize(10.5);
+    doc.text(`Cantidad de artículos: ${content.itemCount}`, pageWidth - 14, 29, {
+      align: 'right',
+    });
   };
 
-  let lastTableY = 41;
+  let lastTableY = 45;
   drawHeader();
   autoTable(doc, {
     head: [QUICK_CART_PDF_COLUMNS],
     body: content.rows,
-    startY: 41,
-    margin: { top: 41, right: 14, bottom: 22, left: 14 },
+    startY: 45,
+    margin: { top: 45, right: 14, bottom: 22, left: 14 },
     styles: {
       font: 'helvetica',
-      fontSize: 9,
-      cellPadding: { top: 3.2, right: 2.8, bottom: 3.2, left: 2.8 },
+      fontSize: 10,
+      cellPadding: { top: 3.5, right: 2.8, bottom: 3.5, left: 2.8 },
       textColor: NAVY,
       overflow: 'linebreak',
       valign: 'middle',
@@ -96,8 +104,8 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
       fillColor: NAVY,
       textColor: 255,
       fontStyle: 'bold',
-      fontSize: 9,
-      cellPadding: { top: 3.5, right: 2.8, bottom: 3.5, left: 2.8 },
+      fontSize: 10,
+      cellPadding: { top: 4, right: 2.8, bottom: 4, left: 2.8 },
       valign: 'middle',
       lineColor: NAVY,
     },
@@ -105,7 +113,7 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     columnStyles: {
       0: { cellWidth: 25 },
       1: { cellWidth: 'auto' },
-      2: { cellWidth: 15, halign: 'center' },
+      2: { cellWidth: 15, halign: 'right' },
       3: { cellWidth: 34, halign: 'right' },
       4: { cellWidth: 34, halign: 'right' },
     },
@@ -115,7 +123,7 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     },
   });
 
-  const totalsHeight = content.totals.length === 1 ? 16 : 11 + content.totals.length * 7;
+  const totalsHeight = content.totals.length === 1 ? 18 : 12 + content.totals.length * 8;
   if (lastTableY + totalsHeight > doc.internal.pageSize.getHeight() - 22) {
     doc.addPage();
     drawHeader();
@@ -128,12 +136,12 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
   doc.roundedRect(14, totalsTop, pageWidth - 28, totalsHeight, 2, 2, 'FD');
   doc.setTextColor(...NAVY);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
+  doc.setFontSize(14);
   doc.text(QUICK_CART_PDF_TOTAL_LABEL, 19, totalsTop + 10);
 
   if (content.totals.length === 1) {
     doc.setTextColor(5, 150, 105);
-    doc.setFontSize(16);
+    doc.setFontSize(17);
     doc.text(
       formatPrice(content.totals[0].amount, content.totals[0].currency),
       pageWidth - 19,
@@ -142,9 +150,9 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     );
   } else {
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
+    doc.setFontSize(11);
     content.totals.forEach((total, index) => {
-      const y = totalsTop + 10 + index * 7;
+      const y = totalsTop + 10 + index * 8;
       if (index === 0) {
         doc.setTextColor(...NAVY);
       }
@@ -160,7 +168,7 @@ export function downloadQuickCartPdf(items: QuickCartItem[], emittedAt = new Dat
     doc.setDrawColor(226, 232, 240);
     doc.line(14, 281, pageWidth - 14, 281);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
     doc.text(QUICK_CART_PDF_LEGEND, 14, 286);
     doc.text(`Página ${page} de ${pageCount}`, pageWidth - 14, 286, { align: 'right' });

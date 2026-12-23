@@ -4,6 +4,8 @@ import {
   formatQuickCartPdfDate,
   getQuickCartPdfFilename,
   QUICK_CART_PDF_COLUMNS,
+  QUICK_CART_PDF_ADDRESS,
+  QUICK_CART_PDF_BUSINESS_NAME,
   QUICK_CART_PDF_LEGEND,
   QUICK_CART_PDF_TOTAL_LABEL,
 } from '../src/lib/quickCartPdf';
@@ -18,6 +20,8 @@ describe('presupuesto PDF de cuenta rápida', () => {
       'Precio Unit.',
       'Subtotal',
     ]);
+    expect(QUICK_CART_PDF_BUSINESS_NAME).toBe('Ferretería Ferresur');
+    expect(QUICK_CART_PDF_ADDRESS).toBe('Iriarte 305, Ituzaingó, Buenos Aires');
     expect(QUICK_CART_PDF_TOTAL_LABEL).toBe('Total');
     expect(QUICK_CART_PDF_LEGEND).toBe(
       'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.'
@@ -74,6 +78,8 @@ describe('presupuesto PDF de cuenta rápida', () => {
     const emittedAt = new Date(2026, 11, 21, 15, 5);
 
     expect(formatQuickCartPdfDate(emittedAt)).toBe('21/12/2026 15:05');
-    expect(getQuickCartPdfFilename(emittedAt)).toBe('Presupuesto-Ferresur-2026-12-21.pdf');
+    expect(getQuickCartPdfFilename(emittedAt)).toBe(
+      'Presupuesto-Ferreteria-Ferresur-2026-12-21.pdf'
+    );
   });
 });
