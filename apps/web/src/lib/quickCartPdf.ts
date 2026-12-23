@@ -17,7 +17,7 @@ export const QUICK_CART_PDF_COLUMNS: QuickCartPdfRow = [
   'Subtotal',
 ];
 export const QUICK_CART_PDF_BUSINESS_NAME = 'Ferretería Ferresur';
-export const QUICK_CART_PDF_ADDRESS = 'Iriarte 305, Ituzaingó, Buenos Aires';
+export const QUICK_CART_PDF_ADDRESS = 'Domingo Olivera 1286, Ituzaingó, Buenos Aires';
 export const QUICK_CART_PDF_TOTAL_LABEL = 'Total';
 export const QUICK_CART_PDF_LEGEND =
   'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.';

@@ -21,7 +21,7 @@ describe('presupuesto PDF de cuenta rápida', () => {
       'Subtotal',
     ]);
     expect(QUICK_CART_PDF_BUSINESS_NAME).toBe('Ferretería Ferresur');
-    expect(QUICK_CART_PDF_ADDRESS).toBe('Iriarte 305, Ituzaingó, Buenos Aires');
+    expect(QUICK_CART_PDF_ADDRESS).toBe('Domingo Olivera 1286, Ituzaingó, Buenos Aires');
     expect(QUICK_CART_PDF_TOTAL_LABEL).toBe('Total');
     expect(QUICK_CART_PDF_LEGEND).toBe(
       'Presupuesto no válido como factura. Los precios están sujetos a modificación sin previo aviso.'
