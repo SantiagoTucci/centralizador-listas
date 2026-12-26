@@ -137,11 +137,11 @@ export function ListDetailPage() {
 
       <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-sm">
+          <table className="w-full min-w-[820px] table-auto border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
-                <th className="w-[12%] px-3 py-3.5">Código</th>
-                <th className="w-[54%] px-3 py-3.5">
+                <th className="w-36 whitespace-nowrap px-3 py-3.5">Código</th>
+                <th className="px-4 py-3.5">
                   <button
                     type="button"
                     onClick={() => toggleSort('name')}
@@ -151,8 +151,8 @@ export function ListDetailPage() {
                     {renderSortIcon('name')}
                   </button>
                 </th>
-                <th className="w-[17%] px-3 py-3.5 text-right">Costo</th>
-                <th className="w-[17%] px-3 py-3.5 text-right">
+                <th className="w-36 whitespace-nowrap px-3 py-3.5 text-right">Costo</th>
+                <th className="w-40 whitespace-nowrap px-3 py-3.5 text-right">
                   <button
                     type="button"
                     onClick={() => toggleSort('price')}
@@ -171,8 +171,8 @@ export function ListDetailPage() {
                     <td className="px-3 py-3.5">
                       <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
                     </td>
-                    <td className="px-3 py-3.5">
-                      <div className="h-4 w-72 animate-pulse rounded bg-slate-100" />
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-80 animate-pulse rounded bg-slate-100" />
                     </td>
                     <td className="px-3 py-3.5">
                       <div className="ml-auto h-4 w-24 animate-pulse rounded bg-slate-100" />
@@ -193,15 +193,13 @@ export function ListDetailPage() {
               ) : (
                 items.map((item) => (
                   <tr key={item.id} className="align-top transition hover:bg-slate-50/80">
-                    <td className="px-3 py-3 font-mono text-xs text-slate-600">
+                    <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-slate-600">
                       <span className="block break-all" title={item.code || undefined}>
                         {item.code || '—'}
                       </span>
                     </td>
-                    <td className="px-3 py-3 font-medium text-slate-900">
-                      <span className="block break-words leading-snug" title={item.name}>
-                        {item.name}
-                      </span>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      <p className="whitespace-normal break-words leading-snug">{item.name}</p>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-right text-[15px] font-semibold tabular-nums text-slate-700">
                       {item.normalPrice === null

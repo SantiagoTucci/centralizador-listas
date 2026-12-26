@@ -201,26 +201,14 @@ export function HomePage() {
           ) : (
             <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[780px] table-fixed border-collapse text-left text-sm">
+                <table className="w-full min-w-[820px] table-auto border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-blue-100 bg-blue-950 text-xs font-semibold uppercase tracking-wider text-blue-100">
-                      <th className="w-[11%] px-2 py-3.5">Código</th>
-                      <th
-                        className={`${
-                          cart.items.length > 0 ? 'w-[42%]' : 'w-[32%]'
-                        } px-2 py-3.5`}
-                      >
-                        Producto / Descripción
-                      </th>
-                      <th
-                        className={`${
-                          cart.items.length > 0 ? 'w-[10%]' : 'w-[16%]'
-                        } px-2 py-3.5`}
-                      >
-                        Lista
-                      </th>
-                      <th className="w-[100px] px-2 py-3.5 text-right">Costo</th>
-                      <th className="w-[120px] bg-emerald-900 px-2 py-3.5 text-right text-emerald-50">
+                      <th className="w-28 whitespace-nowrap px-3 py-3.5">Código</th>
+                      <th className="px-3 py-3.5">Producto / Descripción</th>
+                      <th className="w-40 whitespace-nowrap px-3 py-3.5">Lista</th>
+                      <th className="w-28 whitespace-nowrap px-3 py-3.5 text-right">Costo</th>
+                      <th className="w-32 whitespace-nowrap bg-emerald-900 px-3 py-3.5 text-right text-emerald-50">
                         Precio final
                       </th>
                     </tr>
@@ -239,12 +227,12 @@ export function HomePage() {
                             addToCart(product);
                           }
                         }}
-                        className={`cursor-pointer transition-colors hover:bg-orange-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 ${
+                        className={`cursor-pointer align-top transition-colors hover:bg-orange-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 ${
                           addedProductId === product.id ? 'bg-emerald-50' : ''
                         }`}
                       >
-                        <td className="px-2 py-3.5 font-mono text-xs text-slate-600">
-                          <span className="block truncate" title={product.code || undefined}>
+                        <td className="whitespace-nowrap px-3 py-3.5 font-mono text-xs text-slate-600">
+                          <span className="block break-all" title={product.code || undefined}>
                             {product.code
                               ? getHighlightedSegments(product.code, submittedSearch).map(
                                   (segment, index) =>
@@ -262,46 +250,48 @@ export function HomePage() {
                               : '—'}
                           </span>
                         </td>
-                        <td className="px-2 py-3.5 font-medium text-slate-900">
-                          <span className="relative block truncate pr-12" title={product.name}>
-                            {getHighlightedSegments(product.name, submittedSearch).map(
-                              (segment, index) =>
-                                segment.highlighted ? (
-                                  <mark
-                                    key={index}
-                                    className="rounded-sm bg-amber-100 font-semibold text-slate-950"
-                                  >
-                                    {segment.text}
-                                  </mark>
-                                ) : (
-                                  <span key={index}>{segment.text}</span>
-                                )
-                            )}
+                        <td className="px-3 py-3.5 font-medium text-slate-900">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="whitespace-normal break-words leading-snug">
+                              {getHighlightedSegments(product.name, submittedSearch).map(
+                                (segment, index) =>
+                                  segment.highlighted ? (
+                                    <mark
+                                      key={index}
+                                      className="rounded-sm bg-amber-100 font-semibold text-slate-950"
+                                    >
+                                      {segment.text}
+                                    </mark>
+                                  ) : (
+                                    <span key={index}>{segment.text}</span>
+                                  )
+                              )}
+                            </p>
                             {addedProductId === product.id && (
                               <span
                                 role="status"
                                 aria-live="polite"
-                                className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 shadow-sm"
+                                className="mt-0.5 shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 shadow-sm"
                               >
                                 +1
                               </span>
                             )}
-                          </span>
+                          </div>
                         </td>
-                        <td className="px-2 py-3.5">
+                        <td className="whitespace-nowrap px-3 py-3.5">
                           <span
-                            className="block truncate text-xs font-medium text-blue-900"
+                            className="block text-xs font-medium text-blue-900"
                             title={product.listName}
                           >
                             {product.listName}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5 text-right text-xs font-normal tabular-nums text-slate-500">
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right text-xs font-normal tabular-nums text-slate-500">
                           {product.normalPrice === null
                             ? '—'
                             : formatPrice(product.normalPrice, product.currency)}
                         </td>
-                        <td className="whitespace-nowrap bg-emerald-50/80 px-2 py-3.5 text-right text-base font-bold tabular-nums text-emerald-700">
+                        <td className="whitespace-nowrap bg-emerald-50/80 px-3 py-3.5 text-right text-base font-bold tabular-nums text-emerald-700">
                           {formatPrice(product.price, product.currency)}
                         </td>
                       </tr>

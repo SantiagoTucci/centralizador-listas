@@ -38,9 +38,9 @@ export function QuickCartPanel({
   return (
     <aside
       aria-label="Cuenta rápida"
-      className="flex max-h-[70vh] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-lg shadow-slate-900/10 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100vh-5.5rem)] lg:w-[400px] lg:shrink-0"
+      className="flex max-h-[70vh] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-lg shadow-slate-900/10 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100vh-5.5rem)] lg:w-80 lg:shrink-0 xl:w-[360px]"
     >
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-orange-100 bg-orange-50/60 px-5 py-2.5">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-orange-100 bg-orange-50/60 px-4 py-2.5">
         <div className="min-w-0">
           <h2 className="text-xl font-bold tracking-tight text-blue-950">Cuenta rápida</h2>
           <p className="mt-0.5 text-sm font-medium text-slate-600">
@@ -56,11 +56,14 @@ export function QuickCartPanel({
         </button>
       </header>
 
-      <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-5">
+      <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4">
         {items.map((item) => (
           <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2">
             <div className="min-w-0">
-              <p className="line-clamp-2 break-words font-semibold leading-5 text-slate-900">
+              <p
+                title={item.name}
+                className="line-clamp-2 break-words font-semibold leading-5 text-slate-900"
+              >
                 {item.name}
               </p>
               <p className="mt-0.5 whitespace-nowrap text-sm tabular-nums text-slate-600">
@@ -106,10 +109,10 @@ export function QuickCartPanel({
         ))}
       </ul>
 
-      <footer className="shrink-0 border-t border-orange-100 bg-orange-50/60 px-5 py-2.5">
+      <footer className="shrink-0 border-t border-orange-100 bg-orange-50/60 px-4 py-2.5">
         <div className="flex items-center justify-between gap-2">
           <p className="shrink-0 text-sm font-semibold text-slate-700">Total a cobrar</p>
-          <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-x-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1">
             {totals.map((total) => (
               <p
                 key={total.currency}
@@ -124,7 +127,7 @@ export function QuickCartPanel({
             onClick={() => void downloadPdf()}
             title="Descargar presupuesto en PDF"
             aria-label="Descargar presupuesto en PDF"
-            className="ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white text-blue-950 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white text-blue-950 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
           >
             <FileDown aria-hidden="true" className="h-5 w-5" />
           </button>
